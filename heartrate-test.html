@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>心跳測試</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400&family=IBM+Plex+Mono:wght@400&display=swap">
+<style>
+:root {
+  --void: #050505; --surface: #17191c; --hair: #4a4f57; --ink: #fff; --dim: #a3a8ad;
+  --lime: #d9f400; --lime-low: #3d4500; --warn: #ff8a5c;
+  --sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--void); color: var(--ink); font-family: var(--sans);
+  font-weight: 300; font-size: 16px; line-height: 1.7;
+  padding: 32px max(16px, env(safe-area-inset-left)) 48px;
+  -webkit-tap-highlight-color: transparent;
+}
+main { max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+h1 { margin: 0; font-weight: 400; font-size: 1.6rem; letter-spacing: .04em; }
+p { margin: 0; }
+.label { font-family: var(--mono); font-size: .72rem; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
+.dim { color: var(--dim); font-size: .92rem; }
+ol { margin: 0; padding-left: 1.2em; color: var(--dim); font-size: .92rem; }
+.btn {
+  appearance: none; border: 1px solid var(--lime); background: transparent; color: var(--lime);
+  font: inherit; font-weight: 400; letter-spacing: .08em; padding: 14px 20px; border-radius: 999px;
+  cursor: pointer; width: 100%;
+}
+.btn:active { background: var(--lime-low); }
+.btn.ghost { border-color: var(--hair); color: var(--dim); }
+.stage { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0; }
+.ring { width: 180px; height: 180px; border-radius: 50%; border: 1px solid var(--hair);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+.ring svg { position: absolute; inset: -1px; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke: var(--lime); stroke-width: 2; stroke-linecap: round; transition: stroke-dashoffset .2s linear; }
+.bpm { font-family: var(--mono); font-size: 3rem; line-height: 1; color: var(--ink); }
+.bpm-unit { font-family: var(--mono); font-size: .72rem; letter-spacing: .16em; color: var(--dim); }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--lime-low); transition: background .08s; }
+.dot.on { background: var(--lime); box-shadow: 0 0 16px var(--lime); }
+#status { text-align: center; min-height: 3.4em; }
+#status.warn { color: var(--warn); }
+canvas#wave { width: 100%; height: 110px; background: var(--surface); border-radius: 8px; display: block; }
+.row { display: flex; justify-content: space-between; gap: 12px; font-family: var(--mono); font-size: .78rem; color: var(--dim); }
+video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.result { border: 1px solid var(--hair); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+.big { font-family: var(--mono); font-size: 2.4rem; color: var(--lime); line-height: 1.1; }
+details { color: var(--dim); font-size: .85rem; }
+summary { cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <p class="label">heart rate · test</p>
+
+  <!-- 說明 -->
+  <section id="s-intro">
+    <h1>用手機鏡頭量心跳</h1>
+    <p class="dim" style="margin-top:12px">這是測試頁，用來看看準不準，還沒有接到方向燈聲音。</p>
+    <ol style="margin-top:16px">
+      <li>按下「開始」，允許使用相機。</li>
+      <li>用食指指腹<b>輕輕</b>蓋住後鏡頭和閃光燈，不要用力壓。</li>
+      <li>手和手機放穩，保持不動約 20 秒。</li>
+    </ol>
+    <p class="dim" style="margin-top:12px">iPhone 通常無法從網頁開閃光燈，請在明亮的燈下測量，或用另一支手機的手電筒從手指背面照。</p>
+    <button class="btn" id="start" type="button" style="margin-top:24px">開始</button>
+  </section>
+
+  <!-- 測量 -->
+  <section id="s-measure" hidden style="display:flex;flex-direction:column;gap:20px">
+    <div class="stage">
+      <div class="ring">
+        <svg width="182" height="182" viewBox="0 0 182 182"><circle id="prog" cx="91" cy="91" r="89"/></svg>
+        <div class="bpm" id="bpm">--</div>
+        <div class="bpm-unit">BPM</div>
+      </div>
+      <div class="dot" id="dot" aria-hidden="true"></div>
+    </div>
+    <p id="status">準備中…</p>
+    <canvas id="wave"></canvas>
+    <div class="row"><span id="torch-info">閃光燈：—</span><span id="sig-info">訊號：—</span></div>
+    <button class="btn ghost" id="cancel" type="button">停止</button>
+  </section>
+
+  <!-- 結果 -->
+  <section id="s-result" hidden style="display:flex;flex-direction:column;gap:20px">
+    <div class="result">
+      <p class="label">result</p>
+      <p class="big"><span id="r-bpm">--</span> <span style="font-size:1rem;color:var(--dim)">BPM</span></p>
+      <p id="r-quality" class="dim"></p>
+    </div>
+    <p class="dim">想知道準不準：同時用手錶量，或用手摸脈搏數 15 秒再乘以 4，跟上面的數字比比看。</p>
+    <button class="btn" id="again" type="button">再測一次</button>
+    <details><summary>技術資訊</summary><pre id="debug" style="white-space:pre-wrap;font-size:.75rem"></pre></details>
+  </section>
+
+  <video id="video" playsinline muted autoplay></video>
+</main>
+
+<script>
+(() => {
+  const MEASURE_SEC = 20;     // 手指放穩後要量多久
+  const WARMUP_SEC = 2;       // 剛放上手指時訊號不穩，先丟掉
+  const MIN_BPM = 40, MAX_BPM = 180;
+
+  const $ = id => document.getElementById(id);
+  const video = $('video'), wave = $('wave'), wctx = wave.getContext('2d');
+  const grab = document.createElement('canvas'); grab.width = grab.height = 48;
+  const gctx = grab.getContext('2d', { willReadFrequently: true });
+  const prog = $('prog'); const CIRC = 2 * Math.PI * 89;
+  prog.style.strokeDasharray = CIRC; prog.style.strokeDashoffset = CIRC;
+
+  let stream = null, track = null, torchOn = false, raf = 0, running = false;
+  let samples = [];           // {t, r, g}
+  let fingerSince = null;     // 手指持續蓋住的開始時間
+  let lastPeakT = 0, peaks = [];
+
+  function show(id) { ['s-intro', 's-measure', 's-result'].forEach(s => $(s).hidden = s !== id); }
+  function status(text, warn) { $('status').textContent = text; $('status').classList.toggle('warn', !!warn); }
+
+  async function openCamera() {
+    const base = { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } };
+    stream = await navigator.mediaDevices.getUserMedia({ video: { ...base, facingMode: { ideal: 'environment' } }, audio: false });
+    track = stream.getVideoTracks()[0];
+    if (await tryTorch()) return;
+    // 有些 Android 有多顆後鏡頭，預設那顆不一定有閃光燈，逐一試試看
+    try {
+      const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+      const current = track.getSettings().deviceId;
+      for (const d of devs) {
+        if (d.deviceId === current || /front|前/i.test(d.label)) continue;
+        const s = await navigator.mediaDevices.getUserMedia({ video: { ...base, deviceId: { exact: d.deviceId } }, audio: false }).catch(() => null);
+        if (!s) continue;
+        const t = s.getVideoTracks()[0];
+        const caps = t.getCapabilities ? t.getCapabilities() : {};
+        if (caps.torch) { stopStream(); stream = s; track = t; if (await tryTorch()) return; }
+        else s.getTracks().forEach(x => x.stop());
+      }
+    } catch (e) { /* 照預設鏡頭繼續 */ }
+  }
+
+  async function tryTorch() {
+    try {
+      const caps = track.getCapabilities ? track.getCapabilities() : {};
+      if (!caps.torch) return false;
+      await track.applyConstraints({ advanced: [{ torch: true }] });
+      torchOn = true; return true;
+    } catch (e) { return false; }
+  }
+
+  function stopStream() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; track = null; }
+
+  async function start() {
+    show('s-measure'); status('正在開啟相機…');
+    samples = []; peaks = []; fingerSince = null; lastPeakT = 0; torchOn = false;
+    $('bpm').textContent = '--'; prog.style.strokeDashoffset = CIRC;
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('此瀏覽器不支援相機');
+      await openCamera();
+      video.srcObject = stream; await video.play();
+    } catch (e) {
+      status('無法開啟相機：' + (e.name === 'NotAllowedError' ? '請允許使用相機後再試一次' : e.message), true);
+      return;
+    }
+    $('torch-info').textContent = '閃光燈：' + (torchOn ? '開' : '無法開啟');
+    running = true; loop();
+  }
+
+  function stop() {
+    running = false; cancelAnimationFrame(raf);
+    if (track && torchOn) track.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {});
+    stopStream();
+  }
+
+  // ---- 每一幀：抓畫面中央的平均顏色 ----
+  function loop() {
+    if (!running) return;
+    raf = requestAnimationFrame(loop);
+    if (video.readyState < 2) return;
+    const vw = video.videoWidth, vh = video.videoHeight, s = Math.min(vw, vh) * 0.6;
+    gctx.drawImage(video, (vw - s) / 2, (vh - s) / 2, s, s, 0, 0, 48, 48);
+    const d = gctx.getImageData(0, 0, 48, 48).data;
+    let r = 0, g = 0, b = 0; const n = d.length / 4;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+    r /= n; g /= n; b /= n;
+    const t = performance.now() / 1000;
+
+    // 手指判斷：畫面偏紅、而且紅色明顯大於綠和藍
+    const finger = r > 60 && r > g * 1.4 && r > b * 1.4;
+    if (!finger) {
+      if (fingerSince !== null) { samples = []; peaks = []; }
+      fingerSince = null;
+      status(torchOn ? '請用指腹蓋住鏡頭和閃光燈' : '請用指腹蓋住鏡頭，並在明亮處測量', true);
+      $('sig-info').textContent = '訊號：未偵測到手指';
+      prog.style.strokeDashoffset = CIRC; drawWave([]); return;
+    }
+    if (fingerSince === null) fingerSince = t;
+    samples.push({ t, r, g });
+    while (samples.length && samples[0].t < t - 12) samples.shift();
+
+    const elapsed = t - fingerSince - WARMUP_SEC;
+    if (elapsed < 0) { status('偵測到手指，請保持不動…'); return; }
+    const p = Math.min(1, elapsed / MEASURE_SEC);
+    prog.style.strokeDashoffset = CIRC * (1 - p);
+    status('請保持不動 · 剩 ' + Math.ceil(MEASURE_SEC - elapsed) + ' 秒');
+
+    const res = analyse(t - fingerSince);
+    drawWave(res.wave);
+    if (res.bpm) $('bpm').textContent = Math.round(res.bpm);
+    $('sig-info').textContent = '訊號：' + res.qualityText;
+    if (p >= 1) finish(res);
+  }
+
+  // ---- 訊號處理：去趨勢 → 平滑 → 找波峰 ----
+  function analyse(fingerTime) {
+    const use = samples.filter(s => s.t >= samples[samples.length - 1].t - Math.min(10, fingerTime - WARMUP_SEC + 2));
+    if (use.length < 30) return { wave: [], bpm: 0, qualityText: '收集中' };
+    // 紅色被閃光燈照到飽和時，改用綠色
+    const meanR = use.reduce((a, s) => a + s.r, 0) / use.length;
+    const ch = meanR > 245 ? 'g' : 'r';
+    const raw = use.map(s => s[ch]);
+    const ts = use.map(s => s.t);
+    const fps = (use.length - 1) / (ts[ts.length - 1] - ts[0]);
+    const trend = movingAvg(raw, Math.max(3, Math.round(fps * 1.0)));
+    // 血液變多時畫面變暗，所以取負號讓心跳是向上的波峰
+    const hp = raw.map((v, i) => -(v - trend[i]));
+    const sm = movingAvg(hp, Math.max(1, Math.round(fps * 0.12)));
+
+    // 波峰：比左右鄰居都高、超過門檻、且距上一個波峰夠遠
+    const sd = Math.sqrt(sm.reduce((a, v) => a + v * v, 0) / sm.length) || 1;
+    const minGap = 60 / MAX_BPM, half = Math.max(2, Math.round(fps * 0.25));
+    const pk = [];
+    for (let i = half; i < sm.length - half; i++) {
+      let isMax = sm[i] > sd * 0.3;
+      for (let k = 1; k <= half && isMax; k++) if (sm[i - k] > sm[i] || sm[i + k] > sm[i]) isMax = false;
+      if (isMax && (!pk.length || ts[i] - pk[pk.length - 1] >= minGap)) pk.push(ts[i]);
+    }
+    // 新的波峰時閃一下點點
+    if (pk.length && pk[pk.length - 1] > lastPeakT) { lastPeakT = pk[pk.length - 1]; flash(); }
+
+    const iv = []; for (let i = 1; i < pk.length; i++) iv.push(pk[i] - pk[i - 1]);
+    const good = iv.filter(x => x >= 60 / MAX_BPM && x <= 60 / MIN_BPM);
+    let bpm = 0, cv = 1;
+    if (good.length >= 3) {
+      const med = median(good);
+      const kept = good.filter(x => Math.abs(x - med) < med * 0.25);
+      const m = kept.reduce((a, b) => a + b, 0) / kept.length;
+      cv = Math.sqrt(kept.reduce((a, x) => a + (x - m) ** 2, 0) / kept.length) / m;
+      bpm = 60 / m;
+      // 用自相關再確認一次，避免數到雙峰（重搏波）而變成兩倍
+      const ac = autoBpm(sm, fps);
+      if (ac && Math.abs(ac * 2 - bpm) < bpm * 0.12) bpm = ac;
+    }
+    const keptRatio = iv.length ? good.length / iv.length : 0;
+    const quality = !bpm ? 0 : (cv < 0.08 && keptRatio > 0.8 ? 3 : cv < 0.15 ? 2 : 1);
+    return { wave: sm.slice(-Math.round(fps * 5)), bpm, quality, cv, fps, ch,
+      qualityText: ['收集中', '不穩', '尚可', '良好'][quality] };
+  }
+
+  function autoBpm(x, fps) {
+    const lo = Math.round(fps * 60 / MAX_BPM), hi = Math.round(fps * 60 / MIN_BPM);
+    let best = 0, bestLag = 0;
+    for (let lag = lo; lag <= hi && lag < x.length / 2; lag++) {
+      let s = 0; for (let i = lag; i < x.length; i++) s += x[i] * x[i - lag];
+      if (s > best) { best = s; bestLag = lag; }
+    }
+    return bestLag ? 60 * fps / bestLag : 0;
+  }
+
+  function movingAvg(a, w) {
+    const out = new Array(a.length), h = Math.floor(w / 2);
+    for (let i = 0; i < a.length; i++) {
+      let s = 0, c = 0;
+      for (let j = Math.max(0, i - h); j <= Math.min(a.length - 1, i + h); j++) { s += a[j]; c++; }
+      out[i] = s / c;
+    }
+    return out;
+  }
+  function median(a) { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; }
+
+  function flash() { const d = $('dot'); d.classList.add('on'); setTimeout(() => d.classList.remove('on'), 120); }
+
+  function drawWave(w) {
+    const dpr = window.devicePixelRatio || 1;
+    const W = wave.clientWidth * dpr, H = wave.clientHeight * dpr;
+    if (wave.width !== W) { wave.width = W; wave.height = H; }
+    wctx.clearRect(0, 0, W, H);
+    if (w.length < 2) return;
+    const max = Math.max(...w.map(Math.abs)) || 1;
+    wctx.strokeStyle = '#d9f400'; wctx.lineWidth = 2 * dpr; wctx.beginPath();
+    w.forEach((v, i) => {
+      const x = i / (w.length - 1) * W, y = H / 2 - v / max * H * 0.42;
+      i ? wctx.lineTo(x, y) : wctx.moveTo(x, y);
+    });
+    wctx.stroke();
+  }
+
+  function finish(res) {
+    stop(); show('s-result');
+    $('r-bpm').textContent = res.bpm ? Math.round(res.bpm) : '--';
+    $('r-quality').textContent = !res.bpm ? '沒有量到穩定的心跳，請再試一次：指腹輕放、不要用力壓、保持不動。'
+      : ['', '訊號不太穩，數字可能有誤差。', '訊號尚可。', '訊號良好。'][res.quality];
+    $('debug').textContent = [
+      '閃光燈: ' + (torchOn ? '開' : '無'),
+      '使用通道: ' + (res.ch === 'g' ? '綠' : '紅'),
+      '每秒幀數: ' + (res.fps ? res.fps.toFixed(1) : '-'),
+      '心跳間隔變異: ' + (res.cv != null ? (res.cv * 100).toFixed(1) + '%' : '-'),
+      '瀏覽器: ' + navigator.userAgent
+    ].join('\n');
+  }
+
+  $('start').onclick = start;
+  $('again').onclick = start;
+  $('cancel').onclick = () => { stop(); show('s-intro'); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden && running) { stop(); show('s-intro'); } });
+})();
+</script>
+</body>
+</html>
