@@ -13,12 +13,12 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const DISPLAY = {
-    maxStrokes: 400,     // 畫面上最多保留幾筆線（超過時最舊的才會移除）
+    maxStrokes: 40,      // 畫面上最多保留幾筆線；超過時，最早的那一筆慢慢淡出（控制面板可調）
+    fadeOut: 2.5,        // 最早的線淡出要幾秒
     sway: 0.014,         // 搖曳幅度（畫面高度的比例）
     swaySpeed: 0.55,     // 搖曳速度
     timeout: 12000       // 手機多久沒消息就當作離開（毫秒）
   };
-  const HUES = [70, 186, 212, 150, 50, 318, 28, 262];   // 萊姆、青、藍、綠、黃、洋紅、橘、紫
 
   const cfg = TS.Link.fromUrl();
   const canvas = $("water"), g = canvas.getContext("2d");
@@ -31,9 +31,8 @@
   window.addEventListener("resize", resize); resize();
 
   /* ---------- 觀眾與線 ---------- */
-  const people = new Map();   // id → { hue, cx, online, sim, lastSeen }
+  const people = new Map();   // id → { rgb, cx, online, sim, lastSeen }
   const strokes = new Map();  // "人/筆" → { person, pts, f, seed, flash, flashLen, sounding }
-  let hueIndex = 0;
 
   /* ---------- 聲音 ---------- */
   let ctx = null, bank = null, master = null;
@@ -56,13 +55,15 @@
       const s = strokes.get(key);
       if (s) { s.flash = performance.now(); s.flashLen = Math.min(0.55, bank.periodSeconds(key) * 0.6); s.sounding = info.sounding; }
     });
-    strokes.forEach((s, key) => { if (people.get(s.person).online) bank.set(key, s.f); });
+    strokes.forEach((s, key) => { if (people.get(s.person).online && !s.dying) bank.set(key, s.f); });
   }
 
-  function person(id, sim) {
+  function person(id, sim, pen) {
     let p = people.get(id);
     if (!p) {
-      p = { hue: HUES[hueIndex++ % HUES.length] + (Math.random() - 0.5) * 10, cx: 0.15 + Math.random() * 0.7,
+      // 顏色：手機自己隨機抽到的文具色（模擬觀眾則在這裡抽）
+      const i = pen >= 0 && pen < DS.PENS.length ? pen | 0 : Math.floor(Math.random() * DS.PENS.length);
+      p = { rgb: DS.PENS[i].rgb, cx: 0.15 + Math.random() * 0.7,
             online: true, sim: !!sim, lastSeen: Date.now() };
       people.set(id, p);
     }
@@ -78,10 +79,14 @@
     strokes.set(key, { person: pid, pts: clean, f: ff, seed: Math.random() * 100, flash: 0, flashLen: 0.3, sounding: false,
                        born: isNew ? performance.now() : strokes.get(key).born });
     if (bank) bank.set(key, ff, { restart: isNew });
-    // 太多時，移除最舊的
-    while (strokes.size > DISPLAY.maxStrokes) {
-      const oldest = strokes.keys().next().value;
-      strokes.delete(oldest); if (bank) bank.remove(oldest);
+    trimOldest();
+  }
+  // 太多時，從最早畫的那一筆開始淡出移除（Map 依加入順序排列，第一個就是最早的）
+  function trimOldest() {
+    const alive = [...strokes.entries()].filter(([, s]) => !s.dying);
+    for (let i = 0; i < alive.length - DISPLAY.maxStrokes; i++) {
+      alive[i][1].dying = performance.now();
+      if (bank) bank.remove(alive[i][0]);
     }
   }
   function erase(pid) {
@@ -95,7 +100,7 @@
     strokes.forEach((s, k) => { if (s.person === pid && bank) bank.remove(k); });
   }
   function comeOnline(pid) {
-    strokes.forEach((s, k) => { if (s.person === pid && bank && !bank.has(k)) bank.set(k, s.f); });
+    strokes.forEach((s, k) => { if (s.person === pid && !s.dying && bank && !bank.has(k)) bank.set(k, s.f); });
   }
 
   /* ---------- 連線 ---------- */
@@ -108,7 +113,7 @@
       if (!known && m.type === "ping") { link.send(id, { type: "who" }); return; }
       person(id);
       if (wasOffline) comeOnline(id);
-      if (m.type === "stroke" && m.f) addStroke(id, m.sid, m.pts, m.f);
+      if (m.type === "stroke" && m.f) { person(id, false, m.pen); addStroke(id, m.sid, m.pts, m.f); }
       else if (m.type === "erase") erase(id);
     },
     onClose: (id) => goOffline(id)
@@ -129,8 +134,13 @@
     g.lineCap = "round"; g.lineJoin = "round";
 
     const A = H * DISPLAY.sway, boxW = H * 0.5;
-    strokes.forEach((s) => {
+    strokes.forEach((s, key) => {
       const p = people.get(s.person);
+      let fade = 1;
+      if (s.dying) {
+        fade = 1 - (now - s.dying) / 1000 / DISPLAY.fadeOut;
+        if (fade <= 0) { strokes.delete(key); return; }
+      }
       const x0 = p.cx * W - boxW / 2;
       const n = s.pts.length;
       const pts = new Array(n);
@@ -145,8 +155,9 @@
       const k = s.flash ? Math.max(0, 1 - (now - s.flash) / 1000 / s.flashLen) : 0;
       const fl = k * (s.sounding ? 1 : 0.4);
       const base = p.online ? 0.5 : 0.28;
-      draw(pts, "hsla(" + p.hue.toFixed(0) + ",95%,55%," + (0.10 * born + 0.25 * fl).toFixed(3) + ")", 9 + fl * 8);
-      draw(pts, "hsla(" + p.hue.toFixed(0) + ",95%," + (58 + fl * 30).toFixed(0) + "%," + (base * born + 0.5 * fl).toFixed(3) + ")", 1.6 + fl * 1.4);
+      const c = p.rgb, light = c.map((v) => Math.round(v + (255 - v) * 0.6 * fl)).join(",");
+      draw(pts, "rgba(" + c.join(",") + "," + ((0.10 * born + 0.25 * fl) * fade).toFixed(3) + ")", 9 + fl * 8);
+      draw(pts, "rgba(" + light + "," + ((base * born + 0.5 * fl) * fade).toFixed(3) + ")", 1.6 + fl * 1.4);
     });
     requestAnimationFrame(frame);
   }
@@ -184,8 +195,9 @@
     const len = 20 + Math.floor(Math.random() * 60);
     for (let i = 0; i < len; i++) {
       dir += (Math.random() - 0.5) * (0.3 + curve * 2.5);
-      x = Math.min(0.98, Math.max(0.02, x + Math.cos(dir) * 0.02));
-      y = Math.min(0.98, Math.max(0.02, y + Math.sin(dir) * 0.012));
+      let nx = x + Math.cos(dir) * 0.02, ny = y + Math.sin(dir) * 0.012;
+      if (nx < 0.05 || nx > 0.95 || ny < 0.05 || ny > 0.95) { dir += Math.PI; nx = x; ny = y; }   // 碰到邊就轉回來
+      x = nx; y = ny;
       pts.push([x, y]);
     }
     const avgY = pts.reduce((a, q) => a + q[1], 0) / pts.length;
@@ -210,7 +222,7 @@
     function step() {
       const sims = [...people.entries()].filter(([, p]) => p.sim && p.online);
       const r = Math.random();
-      if (sims.length < 3 || (r < 0.25 && sims.length < 10)) addSim();
+      if (sims.length < 3 || (r < 0.3 && sims.length < 20)) addSim();
       else if (r < 0.75) simStroke(sims[Math.floor(Math.random() * sims.length)][0]);
       else if (r < 0.85) { const id = sims[Math.floor(Math.random() * sims.length)][0]; erase(id); }
       else removeSim();
@@ -234,7 +246,7 @@
   setInterval(() => {
     const on = [...people.values()].filter((p) => p.online).length;
     $("p-status").textContent = (cfg.mode === "local" ? "本機測試模式" : "連線：" + (STATUS[linkState] || linkState)) +
-      "｜房間 " + cfg.room + "｜在場 " + on + " 人｜線 " + strokes.size + " 筆";
+      "｜房間 " + cfg.room + "｜在場 " + on + " 人｜線 " + [...strokes.values()].filter((s) => !s.dying).length + " 筆";
     $("dot").className = "dot " + (cfg.mode === "local" || linkState === "ready" ? "ok" : "wait");
   }, 1000);
 
@@ -247,6 +259,8 @@
   $("p-close").addEventListener("click", () => { $("panel").hidden = true; });
   $("p-add").addEventListener("click", addSim);
   $("p-remove").addEventListener("click", removeSim);
+  $("p-many").addEventListener("click", () => { for (let i = 0; i < 10; i++) setTimeout(addSim, i * 400); });
+  $("p-keep").addEventListener("input", (e) => { DISPLAY.maxStrokes = +e.target.value; $("p-keep-v").textContent = e.target.value; trimOldest(); });
   $("p-auto").addEventListener("click", () => setAuto(!auto));
   $("p-clear").addEventListener("click", () => { setAuto(false); [...people.entries()].forEach(([id, p]) => { if (p.sim) { erase(id); people.delete(id); } }); });
   $("p-all").addEventListener("click", () => { [...strokes.keys()].forEach((k) => { strokes.delete(k); bank && bank.remove(k); }); });

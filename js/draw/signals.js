@@ -29,6 +29,30 @@ DS.SIGNAL_CONFIG = {
   click: 0.5                      // 方向燈「喀」聲的音量（0＝只有音高）
 };
 
+/**
+ * 文具色：每支手機隨機分到一種，像在文具店試寫不同的筆。
+ * 因為投影是黑底，顏色都比真的墨水亮一點；黑色原子筆改成鉛筆灰。
+ */
+DS.PENS = [
+  { name: "藍色原子筆", rgb: [56, 110, 255] },
+  { name: "紅色原子筆", rgb: [238, 64, 58] },
+  { name: "綠色原子筆", rgb: [44, 178, 96] },
+  { name: "紫色中性筆", rgb: [150, 96, 230] },
+  { name: "粉紅中性筆", rgb: [245, 110, 170] },
+  { name: "天藍中性筆", rgb: [70, 190, 240] },
+  { name: "螢光黃", rgb: [236, 246, 60] },
+  { name: "螢光橘", rgb: [255, 150, 50] },
+  { name: "螢光綠", rgb: [150, 245, 90] },
+  { name: "咖啡色", rgb: [176, 122, 70] },
+  { name: "鉛筆灰", rgb: [185, 185, 190] }
+];
+DS.penIndex = function () {
+  // 同一支手機在同一次瀏覽中顏色固定
+  let i = parseInt(sessionStorage.getItem("ds-pen"), 10);
+  if (!(i >= 0 && i < DS.PENS.length)) { i = Math.floor(Math.random() * DS.PENS.length); sessionStorage.setItem("ds-pen", i); }
+  return i;
+};
+
 DS.SignalBank = function (ctx, dest) {
   const C = DS.SIGNAL_CONFIG;
   const LOOKAHEAD = 0.15, TICK_MS = 25;

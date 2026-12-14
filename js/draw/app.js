@@ -22,7 +22,7 @@
     for (let i = 0; i < pts.length; i += step) out.push([+pts[i].x.toFixed(3), +pts[i].y.toFixed(3)]);
     const last = pts[pts.length - 1];
     if ((pts.length - 1) % step) out.push([+last.x.toFixed(3), +last.y.toFixed(3)]);
-    return { type: "stroke", id: myId, sid: s.id, pts: out, f: DS.strokeFeatures(s) };
+    return { type: "stroke", id: myId, sid: s.id, pts: out, f: DS.strokeFeatures(s), pen: DS.penIndex() };
   }
   function sendAll() {
     if (!link) return;

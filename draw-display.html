@@ -34,11 +34,13 @@
     <div class="buttons">
       <button class="btn small" id="p-add" type="button">＋ 加一位（S）</button>
       <button class="btn small" id="p-remove" type="button">－ 一位離開（D）</button>
+      <button class="btn small" id="p-many" type="button">一次加 10 人</button>
       <button class="btn small" id="p-auto" type="button" aria-pressed="false">自動模擬：關</button>
       <button class="btn small" id="p-clear" type="button">清除模擬</button>
     </div>
   </div>
   <div class="group">
+    <label class="row"><span class="label">保留幾筆線</span><input type="range" id="p-keep" min="10" max="120" step="5" value="40"><span id="p-keep-v">40</span></label>
     <label class="row"><span class="label">同時出聲上限</span><input type="range" id="p-max" min="2" max="16" value="8"><span id="p-max-v">8</span></label>
     <label class="row"><span class="label">音量</span><input type="range" id="p-volume" min="0" max="100" value="80"></label>
   </div>
