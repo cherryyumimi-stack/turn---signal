@@ -12,11 +12,12 @@
   <div class="paper">
     <canvas id="ink"></canvas>
     <canvas id="fx" aria-label="畫布：用手指在這裡畫"></canvas>
-    <p class="hint" id="hint">用手指在這裡隨意畫<br><span>上面高、下面低　快一點、密一點</span></p>
+    <p class="hint" id="hint">用手指在這裡隨意畫<br><span>每一筆都是一盞方向燈　上面高、下面低　快畫、閃得快</span></p>
   </div>
 
   <header class="bar">
     <span class="label">sound paper</span>
+    <span class="status" id="status" hidden></span>
     <button class="btn" id="clear" type="button">清除</button>
   </header>
 
@@ -27,7 +28,10 @@
     <button class="btn big" id="start" type="button">開始</button>
   </section>
 
+<script src="js/vendor/peerjs.min.js"></script>
+<script src="js/exhibit-link.js"></script>
 <script src="js/draw/gesture.js"></script>
+<script src="js/draw/signals.js"></script>
 <script src="js/draw/voice.js"></script>
 <script src="js/draw/ink.js"></script>
 <script src="js/draw/app.js"></script>
