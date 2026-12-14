@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>個人方向燈・展場投影</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400&family=IBM+Plex+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="css/exhibit.css">
+</head>
+<body class="display">
+
+<canvas id="field" aria-label="所有觀眾的聲音線條"></canvas>
+
+<!-- 開始畫面：瀏覽器規定要點一下才能出聲 -->
+<section class="intro-overlay" id="intro">
+  <p class="label">turn signal · projection</p>
+  <button class="btn" id="go" type="button">開始投影</button>
+  <label class="check"><input type="checkbox" id="go-sim"> 先放幾位模擬訪客（不用手機展示）</label>
+  <p class="note">開始後按 P 打開控制面板，F 全螢幕，Q 顯示／隱藏 QR code。</p>
+</section>
+
+<!-- 掃碼加入 -->
+<aside class="qr" id="qr">
+  <div class="qr-img" id="qr-img"></div>
+  <p>掃碼加入，成為其中一條線</p>
+  <p class="qr-url" id="qr-url"></p>
+</aside>
+
+<button class="menu" id="menu" type="button" aria-label="控制面板"><span class="dot" id="dot"></span></button>
+
+<!-- 控制面板 -->
+<section class="panel" id="panel" hidden>
+  <p class="label">控制面板</p>
+  <p class="status" id="p-status"></p>
+  <div class="group">
+    <p class="label">模擬訪客</p>
+    <div class="buttons">
+      <button class="btn small" id="p-add" type="button">＋ 加一位（S）</button>
+      <button class="btn small" id="p-remove" type="button">－ 減一位（D）</button>
+      <button class="btn small" id="p-auto" type="button" aria-pressed="false">自動模擬：關</button>
+      <button class="btn small" id="p-clear" type="button">清除模擬</button>
+    </div>
+  </div>
+  <div class="group">
+    <label class="row"><span class="label">同時出聲上限</span><input type="range" id="p-max" min="2" max="12" value="6"><span id="p-max-v">6</span></label>
+    <label class="row"><span class="label">音量</span><input type="range" id="p-volume" min="0" max="100" value="80"></label>
+  </div>
+  <div class="buttons">
+    <button class="btn small" id="p-qr" type="button" aria-pressed="true">QR code（Q）</button>
+    <button class="btn small" id="p-full" type="button">全螢幕（F）</button>
+    <button class="btn small" id="p-phone" type="button">在這台電腦開一個手機頁</button>
+  </div>
+  <a class="link" id="p-local" href="#"></a>
+  <button class="link" id="p-close" type="button">關閉（P）</button>
+</section>
+
+<script src="js/vendor/peerjs.min.js"></script>
+<script src="js/vendor/qrcode.js"></script>
+<script src="js/questionnaire.js"></script>
+<script src="js/sound-mapping.js"></script>
+<script src="js/audio-engine.js"></script>
+<script src="js/exhibit-link.js"></script>
+<script src="js/exhibit-mixer.js"></script>
+<script src="js/exhibit-lines.js"></script>
+<script src="js/exhibit-display.js"></script>
+</body>
+</html>

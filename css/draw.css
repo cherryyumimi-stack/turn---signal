@@ -1,0 +1,44 @@
+/* 試寫紙：整個畫面就是畫布，只留一個「清除」按鈕（顏色同其他頁） */
+:root {
+  --void: #050505; --hair: #4a4f57; --ink: #fff; --dim: #a3a8ad; --lime: #d9f400;
+  --sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: var(--void); color: var(--ink);
+  font-family: var(--sans); font-weight: 300;
+  /* 防止手機上畫畫時捲動、縮放、選取文字、長按選單 */
+  overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.paper { position: fixed; inset: 0; }
+.paper canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#fx { touch-action: none; cursor: crosshair; }
+.hint {
+  position: absolute; left: 0; right: 0; top: 46%; margin: 0; text-align: center; pointer-events: none;
+  color: var(--dim); font-size: 1rem; line-height: 1.9; transition: opacity .8s;
+}
+.hint span { font-size: .78rem; color: var(--hair); letter-spacing: .1em; }
+.hint.gone { opacity: 0; }
+.bar {
+  position: fixed; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: center;
+  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+.bar .btn { pointer-events: auto; }
+.label { font-family: var(--mono); font-size: .72rem; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); margin: 0; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.btn {
+  min-height: 44px; padding: 0 20px; border: 1px solid var(--hair); background: rgba(5,5,5,.6);
+  letter-spacing: .12em; font-weight: 400;
+}
+.btn:active { border-color: var(--lime); color: var(--lime); }
+.btn.big { min-height: 56px; padding: 0 40px; border-color: var(--ink); }
+.intro {
+  position: fixed; inset: 0; background: var(--void); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 22px; text-align: center; padding: 24px;
+}
+.intro h1 { margin: 0; font-weight: 400; font-size: 1.5rem; line-height: 1.6; letter-spacing: .04em; }
+.note { margin: 0; color: var(--dim); font-size: .88rem; }

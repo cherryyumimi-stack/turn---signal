@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>試寫紙・畫出聲音</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400&family=IBM+Plex+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="css/draw.css">
+</head>
+<body>
+  <div class="paper">
+    <canvas id="ink"></canvas>
+    <canvas id="fx" aria-label="畫布：用手指在這裡畫"></canvas>
+    <p class="hint" id="hint">用手指在這裡隨意畫<br><span>上面高、下面低　快一點、密一點</span></p>
+  </div>
+
+  <header class="bar">
+    <span class="label">sound paper</span>
+    <button class="btn" id="clear" type="button">清除</button>
+  </header>
+
+  <section class="intro" id="intro">
+    <p class="label">sound paper</p>
+    <h1>像試寫紙一樣，<br>隨意畫幾筆。</h1>
+    <p class="note">請打開聲音。</p>
+    <button class="btn big" id="start" type="button">開始</button>
+  </section>
+
+<script src="js/draw/gesture.js"></script>
+<script src="js/draw/voice.js"></script>
+<script src="js/draw/ink.js"></script>
+<script src="js/draw/app.js"></script>
+</body>
+</html>

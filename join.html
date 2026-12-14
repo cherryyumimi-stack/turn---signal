@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>個人方向燈・加入</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400&family=IBM+Plex+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="css/exhibit.css">
+</head>
+<body class="join">
+<main>
+  <!-- 還沒做問卷 -->
+  <section class="screen center" id="s-need" hidden>
+    <p class="label">turn signal</p>
+    <h2>先回答 7 個問題，<br>得到你自己的聲音。</h2>
+    <a class="btn" id="to-quiz" href="index.html" style="display:inline-flex;align-items:center;text-decoration:none">開始</a>
+  </section>
+
+  <!-- 準備加入 -->
+  <section class="screen center" id="s-ready" hidden>
+    <p class="label">turn signal</p>
+    <h2>你的聲音會變成投影上的一條線。</h2>
+    <button class="btn" id="join" type="button">加入</button>
+    <a class="link" id="redo" href="index.html" style="align-self:center">重新做問卷</a>
+  </section>
+
+  <!-- 已在畫面上 -->
+  <section class="screen" id="s-live" hidden>
+    <div class="swatch">
+      <div class="lamp" id="lamp" aria-hidden="true"></div>
+      <p class="state" id="state" role="status">連線中…</p>
+    </div>
+
+    <div class="ctrl">
+      <label class="label" for="c-pitch">音高</label>
+      <input type="range" id="c-pitch" min="0" max="100" step="1">
+      <div class="ends"><span>低沉</span><span>高亢</span></div>
+    </div>
+    <div class="ctrl">
+      <label class="label" for="c-tempo">節奏</label>
+      <input type="range" id="c-tempo" min="0" max="100" step="1">
+      <div class="ends"><span>慢</span><span>快</span></div>
+    </div>
+    <div class="ctrl">
+      <p class="label">音色</p>
+      <div class="timbre">
+        <button type="button" id="t-prev" aria-label="上一個音色">‹</button>
+        <span id="t-name"></span>
+        <button type="button" id="t-next" aria-label="下一個音色">›</button>
+      </div>
+    </div>
+
+    <div class="foot">
+      <button class="link" id="reset" type="button">回到原本的聲音</button>
+      <button class="btn small" id="leave" type="button">離開</button>
+    </div>
+  </section>
+
+  <!-- 離開了 -->
+  <section class="screen center" id="s-left" hidden>
+    <p class="label">turn signal</p>
+    <h2>你離開了。<br>整個聲音少了一個層次。</h2>
+    <button class="btn" id="rejoin" type="button">再加入一次</button>
+  </section>
+</main>
+
+<script src="js/vendor/peerjs.min.js"></script>
+<script src="js/questionnaire.js"></script>
+<script src="js/sound-mapping.js"></script>
+<script src="js/exhibit-link.js"></script>
+<script src="js/exhibit-join.js"></script>
+</body>
+</html>
