@@ -10,7 +10,8 @@ window.DS = window.DS || {};
 
 DS.Ink = function (inkCanvas, fxCanvas) {
   const ink = inkCanvas.getContext("2d"), fx = fxCanvas.getContext("2d");
-  const LIME = "217,244,0";
+  const PEN = DS.PENS[DS.penIndex()].rgb;          // 這支手機的筆的顏色
+  const LIME = PEN.join(",");
   let W = 0, H = 0, dpr = 1, strokesRef = [];
   const flashes = new Map();   // 線的 id → { t, len, sounding }
 
@@ -27,7 +28,7 @@ DS.Ink = function (inkCanvas, fxCanvas) {
   function segment(a, b) {
     // 用不透明的顏色（半透明的短線段在接點會重疊出一顆顆的點）；越亂越亮
     const k = 0.62 + b.curve * 0.38;
-    ink.strokeStyle = "rgb(" + Math.round(217 * k) + "," + Math.round(244 * k) + ",0)";
+    ink.strokeStyle = "rgb(" + PEN.map((v) => Math.round(v * k)).join(",") + ")";
     ink.lineWidth = widthOf(b.speed);
     ink.lineCap = "round";
     ink.beginPath();
@@ -68,7 +69,7 @@ DS.Ink = function (inkCanvas, fxCanvas) {
       const a = f.sounding ? 1 : 0.35;
       path(fx, s.points);
       fx.strokeStyle = "rgba(" + LIME + "," + (0.22 * k * a).toFixed(3) + ")"; fx.lineWidth = 12; fx.stroke();
-      fx.strokeStyle = "rgba(240,255,170," + (0.95 * k * a).toFixed(3) + ")"; fx.lineWidth = 2.2; fx.stroke();
+      fx.strokeStyle = "rgba(" + PEN.map((v) => Math.round(v + (255 - v) * 0.6)).join(",") + "," + (0.95 * k * a).toFixed(3) + ")"; fx.lineWidth = 2.2; fx.stroke();
     });
     requestAnimationFrame(frame);
   }
