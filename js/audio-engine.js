@@ -13,56 +13,13 @@
  * ========================================================= */
 window.TS = window.TS || {};
 
-TS.AudioEngine = function () {
-  const cfg = TS.SOUND_CONFIG;
-  const LOOKAHEAD = 0.2;        // 往前排程的秒數
-  const TICK_MS = 25;
-
-  let ctx = null, master = null, volume = 0.8, silentEl = null, noiseBuf = null;
-  let running = false, timer = null, nextTime = 0;
-  let live = null;   // 目前的聲音參數
-  let onPulse = function () {};
-
-  /* ---------- 初始化（必須在使用者點擊後呼叫） ---------- */
-  function ensureContext() {
-    if (ctx) return;
-    const AC = window.AudioContext || window.webkitAudioContext;
-    ctx = new AC();
-    master = ctx.createGain();
-    master.gain.value = 0;
-    // 壓縮器當作限幅器，避免爆音
-    const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -10;
-    limiter.knee.value = 6;
-    limiter.ratio.value = 12;
-    limiter.attack.value = 0.001;
-    limiter.release.value = 0.1;
-    master.connect(limiter);
-    limiter.connect(ctx.destination);
-
-    noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.3), ctx.sampleRate);
-    const nd = noiseBuf.getChannelData(0);
-    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
-
-    // iPhone 的靜音鍵會讓 Web Audio 沒聲音。
-    // 同時循環播放一段無聲音檔，可讓 iOS 把網頁當成「媒體播放」，靜音鍵打開也能出聲。
-    try { silentEl = new Audio(silentWav()); silentEl.loop = true; silentEl.setAttribute("playsinline", ""); } catch (e) {}
-  }
-  function silentWav() {
-    const n = 4410, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
-    const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
-    w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true);
-    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 44100, true); v.setUint32(28, 88200, true);
-    v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
-    return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
-  }
-  /** 在使用者點擊時呼叫，解除瀏覽器的自動播放限制 */
-  function unlock() {
-    ensureContext();
-    if (ctx.state !== "running") ctx.resume();
-    if (silentEl) silentEl.play().catch(function () {});
-  }
-
+/**
+ * 7 種音色的合成方式。個人頁（一個聲音）和展場投影頁（很多聲音一起）共用。
+ * @param ctx AudioContext
+ * @param noiseBuf 一小段白噪音
+ * @returns {{[id:string]: function(t:number, p:object, out:AudioNode)}}
+ */
+TS.makeVoices = function (ctx, noiseBuf) {
   /* ---------- 共用小工具 ---------- */
   // 包絡：極快起音，之後以指數衰減（tau 秒）
   function env(t, peak, attack, tau, dest) {
@@ -90,7 +47,7 @@ TS.AudioEngine = function () {
   }
 
   /* ---------- 7 種音色（順序同 SOUND_CONFIG.timbres） ---------- */
-  const VOICES = {
+  return {
     // 木頭：兩個快速衰減的共鳴＋敲擊瞬間的「叩」
     wood: function (t, p, out) {
       const tau = 0.03 * p.decayMul;
@@ -179,6 +136,60 @@ TS.AudioEngine = function () {
       noiseBurst(t, p.freq * 3, 1.5, 0.12, len * 0.3, out);
     }
   };
+
+};
+
+TS.AudioEngine = function () {
+  const cfg = TS.SOUND_CONFIG;
+  const LOOKAHEAD = 0.2;        // 往前排程的秒數
+  const TICK_MS = 25;
+
+  let ctx = null, master = null, volume = 0.8, silentEl = null, noiseBuf = null;
+  let running = false, timer = null, nextTime = 0;
+  let live = null;   // 目前的聲音參數
+  let onPulse = function () {};
+  let VOICES = null;
+
+  /* ---------- 初始化（必須在使用者點擊後呼叫） ---------- */
+  function ensureContext() {
+    if (ctx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = 0;
+    // 壓縮器當作限幅器，避免爆音
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -10;
+    limiter.knee.value = 6;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.001;
+    limiter.release.value = 0.1;
+    master.connect(limiter);
+    limiter.connect(ctx.destination);
+
+    noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.3), ctx.sampleRate);
+    const nd = noiseBuf.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    VOICES = TS.makeVoices(ctx, noiseBuf);
+
+    // iPhone 的靜音鍵會讓 Web Audio 沒聲音。
+    // 同時循環播放一段無聲音檔，可讓 iOS 把網頁當成「媒體播放」，靜音鍵打開也能出聲。
+    try { silentEl = new Audio(silentWav()); silentEl.loop = true; silentEl.setAttribute("playsinline", ""); } catch (e) {}
+  }
+  function silentWav() {
+    const n = 4410, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 44100, true); v.setUint32(28, 88200, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+    return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+  }
+  /** 在使用者點擊時呼叫，解除瀏覽器的自動播放限制 */
+  function unlock() {
+    ensureContext();
+    if (ctx.state !== "running") ctx.resume();
+    if (silentEl) silentEl.play().catch(function () {});
+  }
 
   function hit(t) {
     (VOICES[live.timbre] || VOICES.wood)(t, live, master);

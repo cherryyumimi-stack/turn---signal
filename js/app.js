@@ -145,6 +145,18 @@
       .finally(() => { $("send").disabled = false; });
   });
 
+  /* ---------- 從展場 QR code 進來的：做完問卷後可以加入投影（見 join.html） ---------- */
+  (function () {
+    const q = new URLSearchParams(location.search);
+    if (!q.has("join")) return;
+    const back = new URLSearchParams();
+    if (q.get("join") && q.get("join") !== "main") back.set("room", q.get("join"));
+    if (q.get("local") === "1") back.set("local", "1");
+    $("to-join").href = "join.html" + (String(back) ? "?" + back : "");
+    $("to-join").hidden = false;
+    $("to-join").addEventListener("click", () => engine.stop());
+  })();
+
   /* ---------- 開始 ---------- */
   $("start").addEventListener("click", () => {
     engine.unlock();
