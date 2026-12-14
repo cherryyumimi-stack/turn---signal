@@ -1,0 +1,282 @@
+/* =========================================================
+ * 試寫紙・投影頁（display.js）
+ * ---------------------------------------------------------
+ * 收集所有手機畫的線，畫在大畫面上。
+ *   - 線條像水中的水草：一直緩緩搖曳，但不會淡掉、不會消失。
+ *   - 每一筆是一盞方向燈：照自己的週期閃亮並發聲（聲音規則見 signals.js）。
+ *   - 每位觀眾一個顏色，畫的內容放在畫面上的一個隨機位置，彼此交疊。
+ *   - 觀眾按「清除」，他的線才會從投影上移除；觀眾離開（關掉手機），
+ *     他的線仍留在水裡繼續搖曳，只是不再閃、不再出聲。
+ *
+ * 鍵盤：P 控制面板　Q QR code　F 全螢幕　S 加一位模擬觀眾　D 減一位　A 自動模擬
+ * ========================================================= */
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const DISPLAY = {
+    maxStrokes: 400,     // 畫面上最多保留幾筆線（超過時最舊的才會移除）
+    sway: 0.014,         // 搖曳幅度（畫面高度的比例）
+    swaySpeed: 0.55,     // 搖曳速度
+    timeout: 12000       // 手機多久沒消息就當作離開（毫秒）
+  };
+  const HUES = [70, 186, 212, 150, 50, 318, 28, 262];   // 萊姆、青、藍、綠、黃、洋紅、橘、紫
+
+  const cfg = TS.Link.fromUrl();
+  const canvas = $("water"), g = canvas.getContext("2d");
+  let W = 0, H = 0, dpr = 1;
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  }
+  window.addEventListener("resize", resize); resize();
+
+  /* ---------- 觀眾與線 ---------- */
+  const people = new Map();   // id → { hue, cx, online, sim, lastSeen }
+  const strokes = new Map();  // "人/筆" → { person, pts, f, seed, flash, flashLen, sounding }
+  let hueIndex = 0;
+
+  /* ---------- 聲音 ---------- */
+  let ctx = null, bank = null, master = null;
+  function ensureAudio() {
+    if (ctx) return;
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -14; limiter.ratio.value = 10; limiter.attack.value = 0.002; limiter.release.value = 0.2;
+    master = ctx.createGain(); master.gain.value = 0.8;
+    master.connect(limiter); limiter.connect(ctx.destination);
+    const dry = ctx.createGain(); dry.connect(master);
+    const verb = ctx.createConvolver();
+    const n = Math.floor(ctx.sampleRate * 2.6), b = ctx.createBuffer(2, n, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3); }
+    verb.buffer = b;
+    const send = ctx.createGain(); send.gain.value = 0.32;
+    dry.connect(send); send.connect(verb); verb.connect(master);
+    bank = DS.SignalBank(ctx, dry);
+    bank.onTick((key, info) => {
+      const s = strokes.get(key);
+      if (s) { s.flash = performance.now(); s.flashLen = Math.min(0.55, bank.periodSeconds(key) * 0.6); s.sounding = info.sounding; }
+    });
+    strokes.forEach((s, key) => { if (people.get(s.person).online) bank.set(key, s.f); });
+  }
+
+  function person(id, sim) {
+    let p = people.get(id);
+    if (!p) {
+      p = { hue: HUES[hueIndex++ % HUES.length] + (Math.random() - 0.5) * 10, cx: 0.15 + Math.random() * 0.7,
+            online: true, sim: !!sim, lastSeen: Date.now() };
+      people.set(id, p);
+    }
+    p.online = true; p.lastSeen = Date.now();
+    return p;
+  }
+  function addStroke(pid, sid, pts, f) {
+    if (!Array.isArray(pts) || !pts.length) return;
+    const key = pid + "/" + String(sid).slice(0, 20);
+    const clean = pts.slice(0, 400).map((q) => [Math.min(1, Math.max(0, +q[0] || 0)), Math.min(1, Math.max(0, +q[1] || 0))]);
+    const ff = { y: +f.y || 0.5, speed: +f.speed || 0, curve: +f.curve || 0 };
+    const isNew = !strokes.has(key);
+    strokes.set(key, { person: pid, pts: clean, f: ff, seed: Math.random() * 100, flash: 0, flashLen: 0.3, sounding: false,
+                       born: isNew ? performance.now() : strokes.get(key).born });
+    if (bank) bank.set(key, ff, { restart: isNew });
+    // 太多時，移除最舊的
+    while (strokes.size > DISPLAY.maxStrokes) {
+      const oldest = strokes.keys().next().value;
+      strokes.delete(oldest); if (bank) bank.remove(oldest);
+    }
+  }
+  function erase(pid) {
+    [...strokes.keys()].forEach((k) => { if (strokes.get(k).person === pid) { strokes.delete(k); if (bank) bank.remove(k); } });
+  }
+  // 觀眾離開：線留著，只是不再閃、不再出聲
+  function goOffline(pid) {
+    const p = people.get(pid);
+    if (!p || !p.online) return;
+    p.online = false;
+    strokes.forEach((s, k) => { if (s.person === pid && bank) bank.remove(k); });
+  }
+  function comeOnline(pid) {
+    strokes.forEach((s, k) => { if (s.person === pid && bank && !bank.has(k)) bank.set(k, s.f); });
+  }
+
+  /* ---------- 連線 ---------- */
+  let linkState = "connecting";
+  const link = TS.Link.host("draw-" + cfg.room, cfg.mode, {
+    onStatus: (s) => { linkState = s; },
+    onMessage: (id, m) => {
+      const known = people.has(id), wasOffline = known && !people.get(id).online;
+      if (m.type === "bye") { goOffline(id); return; }
+      if (!known && m.type === "ping") { link.send(id, { type: "who" }); return; }
+      person(id);
+      if (wasOffline) comeOnline(id);
+      if (m.type === "stroke" && m.f) addStroke(id, m.sid, m.pts, m.f);
+      else if (m.type === "erase") erase(id);
+    },
+    onClose: (id) => goOffline(id)
+  });
+  setInterval(() => {
+    const now = Date.now();
+    people.forEach((p, id) => { if (!p.sim && p.online && now - p.lastSeen > DISPLAY.timeout) goOffline(id); });
+  }, 2000);
+
+  /* ---------- 畫面：水中搖曳 ---------- */
+  function frame(now) {
+    const t = now / 1000 * DISPLAY.swaySpeed;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.globalCompositeOperation = "source-over";
+    g.fillStyle = "#050505"; g.fillRect(0, 0, W, H);
+    caustics(t);
+    g.globalCompositeOperation = "lighter";
+    g.lineCap = "round"; g.lineJoin = "round";
+
+    const A = H * DISPLAY.sway, boxW = H * 0.5;
+    strokes.forEach((s) => {
+      const p = people.get(s.person);
+      const x0 = p.cx * W - boxW / 2;
+      const n = s.pts.length;
+      const pts = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const u = n > 1 ? i / (n - 1) : 0, px = s.pts[i][0], py = s.pts[i][1];
+        // 水流：緩慢的大波＋沿著線傳遞的小波，線會彎曲擺動而不是整條平移
+        const dx = A * (Math.sin(t * 0.9 + py * 5.5 + s.seed) + 0.5 * Math.sin(t * 1.7 + u * 6.0 + s.seed * 1.3));
+        const dy = A * 0.7 * (Math.sin(t * 0.7 + px * 4.0 + s.seed * 0.7) + 0.4 * Math.sin(t * 1.3 + u * 5.0));
+        pts[i] = [x0 + px * boxW + dx, py * H + dy];
+      }
+      const born = Math.min(1, (now - s.born) / 1500);          // 新的線慢慢浮現
+      const k = s.flash ? Math.max(0, 1 - (now - s.flash) / 1000 / s.flashLen) : 0;
+      const fl = k * (s.sounding ? 1 : 0.4);
+      const base = p.online ? 0.5 : 0.28;
+      draw(pts, "hsla(" + p.hue.toFixed(0) + ",95%,55%," + (0.10 * born + 0.25 * fl).toFixed(3) + ")", 9 + fl * 8);
+      draw(pts, "hsla(" + p.hue.toFixed(0) + ",95%," + (58 + fl * 30).toFixed(0) + "%," + (base * born + 0.5 * fl).toFixed(3) + ")", 1.6 + fl * 1.4);
+    });
+    requestAnimationFrame(frame);
+  }
+  function draw(pts, style, width) {
+    g.strokeStyle = style; g.lineWidth = width;
+    g.beginPath();
+    g.moveTo(pts[0][0], pts[0][1]);
+    if (pts.length === 1) g.lineTo(pts[0][0] + 0.1, pts[0][1]);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+      g.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+    }
+    if (pts.length > 1) g.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+    g.stroke();
+  }
+  // 背景：很淡、慢慢移動的光紋，像水底
+  function caustics(t) {
+    g.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 3; i++) {
+      const x = W * (0.5 + 0.4 * Math.sin(t * 0.13 + i * 2.1)), y = H * (0.5 + 0.35 * Math.cos(t * 0.11 + i * 1.7));
+      const r = H * (0.6 + 0.2 * Math.sin(t * 0.2 + i));
+      const grd = g.createRadialGradient(x, y, 0, x, y, r);
+      grd.addColorStop(0, "rgba(40,70,80,0.05)"); grd.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = grd; g.fillRect(0, 0, W, H);
+    }
+  }
+  requestAnimationFrame(frame);
+
+  /* ---------- 模擬觀眾 ---------- */
+  let simN = 0;
+  function simStroke(pid) {
+    // 隨機的手寫線：一筆平滑的亂線，速度與彎曲度隨機
+    const speed = Math.random(), curve = Math.random() * Math.random();
+    const pts = []; let x = 0.2 + Math.random() * 0.6, y = 0.1 + Math.random() * 0.8, dir = Math.random() * 6.28;
+    const len = 20 + Math.floor(Math.random() * 60);
+    for (let i = 0; i < len; i++) {
+      dir += (Math.random() - 0.5) * (0.3 + curve * 2.5);
+      x = Math.min(0.98, Math.max(0.02, x + Math.cos(dir) * 0.02));
+      y = Math.min(0.98, Math.max(0.02, y + Math.sin(dir) * 0.012));
+      pts.push([x, y]);
+    }
+    const avgY = pts.reduce((a, q) => a + q[1], 0) / pts.length;
+    addStroke(pid, "s" + Math.random().toString(36).slice(2, 7), pts, { y: avgY, speed: speed, curve: curve });
+  }
+  function addSim() {
+    const id = "sim-" + (++simN);
+    person(id, true);
+    const k = 1 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < k; i++) setTimeout(() => people.has(id) && people.get(id).online && simStroke(id), i * 1200);
+  }
+  function removeSim() {
+    const sims = [...people.entries()].filter(([, p]) => p.sim && p.online);
+    if (sims.length) goOffline(sims[Math.floor(Math.random() * sims.length)][0]);
+  }
+  let auto = null;
+  function setAuto(on) {
+    clearTimeout(auto); auto = null;
+    $("p-auto").setAttribute("aria-pressed", on);
+    $("p-auto").textContent = on ? "自動模擬：開" : "自動模擬：關";
+    if (on) step();
+    function step() {
+      const sims = [...people.entries()].filter(([, p]) => p.sim && p.online);
+      const r = Math.random();
+      if (sims.length < 3 || (r < 0.25 && sims.length < 10)) addSim();
+      else if (r < 0.75) simStroke(sims[Math.floor(Math.random() * sims.length)][0]);
+      else if (r < 0.85) { const id = sims[Math.floor(Math.random() * sims.length)][0]; erase(id); }
+      else removeSim();
+      auto = setTimeout(step, 2500 + Math.random() * 4000);
+    }
+  }
+
+  /* ---------- QR、狀態、控制面板 ---------- */
+  function joinUrl() {
+    const u = new URL("draw.html", location.href);
+    u.search = "";
+    u.searchParams.set("room", cfg.room);
+    if (cfg.mode === "local") u.searchParams.set("local", "1");
+    return u.toString();
+  }
+  const qr = qrcode(0, "M"); qr.addData(joinUrl()); qr.make();
+  $("qr-img").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  $("qr-url").textContent = joinUrl().replace(/^https?:\/\//, "");
+
+  const STATUS = { connecting: "連線中…", reconnecting: "重新連線中…", ready: "可以加入", busy: "房間名稱被佔用，5 秒後重試", offline: "網路連不上，5 秒後重試" };
+  setInterval(() => {
+    const on = [...people.values()].filter((p) => p.online).length;
+    $("p-status").textContent = (cfg.mode === "local" ? "本機測試模式" : "連線：" + (STATUS[linkState] || linkState)) +
+      "｜房間 " + cfg.room + "｜在場 " + on + " 人｜線 " + strokes.size + " 筆";
+    $("dot").className = "dot " + (cfg.mode === "local" || linkState === "ready" ? "ok" : "wait");
+  }, 1000);
+
+  function toggle(id) { $(id).hidden = !$(id).hidden; }
+  function fullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+  }
+  $("menu").addEventListener("click", () => toggle("panel"));
+  $("p-close").addEventListener("click", () => { $("panel").hidden = true; });
+  $("p-add").addEventListener("click", addSim);
+  $("p-remove").addEventListener("click", removeSim);
+  $("p-auto").addEventListener("click", () => setAuto(!auto));
+  $("p-clear").addEventListener("click", () => { setAuto(false); [...people.entries()].forEach(([id, p]) => { if (p.sim) { erase(id); people.delete(id); } }); });
+  $("p-all").addEventListener("click", () => { [...strokes.keys()].forEach((k) => { strokes.delete(k); bank && bank.remove(k); }); });
+  $("p-qr").addEventListener("click", () => toggle("qr"));
+  $("p-full").addEventListener("click", fullscreen);
+  $("p-volume").addEventListener("input", (e) => { if (master) master.gain.value = e.target.value / 100; });
+  $("p-max").addEventListener("input", (e) => { DS.SIGNAL_CONFIG.maxVoices = +e.target.value; $("p-max-v").textContent = e.target.value; });
+  $("p-phone").hidden = cfg.mode !== "local";
+  $("p-phone").addEventListener("click", () => window.open(joinUrl(), "_blank"));
+  $("p-local").href = location.pathname + (cfg.mode === "local" ? "" : "?local=1");
+  $("p-local").textContent = cfg.mode === "local" ? "切換到正式模式（手機連線）" : "切換到本機測試模式（不用網路）";
+
+  document.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT") return;
+    const k = e.key.toLowerCase();
+    if (k === "p") toggle("panel"); else if (k === "q") toggle("qr"); else if (k === "f") fullscreen();
+    else if (k === "s") addSim(); else if (k === "d") removeSim(); else if (k === "a") setAuto(!auto);
+  });
+  let idle = null;
+  document.addEventListener("mousemove", () => {
+    document.body.classList.remove("idle"); clearTimeout(idle);
+    idle = setTimeout(() => document.body.classList.add("idle"), 3000);
+  });
+
+  $("go").addEventListener("click", () => {
+    ensureAudio();
+    if (ctx.state !== "running") ctx.resume();
+    bank.start();
+    $("intro").hidden = true;
+    document.body.classList.add("idle");
+    if ($("go-sim").checked) { for (let i = 0; i < 4; i++) setTimeout(addSim, i * 1500); setAuto(true); }
+  });
+})();

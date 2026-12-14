@@ -3,7 +3,7 @@
  * ---------------------------------------------------------
  * 兩層畫布：
  *   ink：筆跡本身。像在試寫紙上用筆：慢慢畫較粗，快速畫較細。
- *   fx ：每響一下，在那個位置亮起一圈光並慢慢散開。
+ *   fx ：每一筆是一盞方向燈，閃的時候整筆亮起來，再慢慢暗回去。
  * 筆跡用 0～1 的比例座標存，轉螢幕或改變大小時整張重畫。
  * ========================================================= */
 window.DS = window.DS || {};
@@ -12,7 +12,7 @@ DS.Ink = function (inkCanvas, fxCanvas) {
   const ink = inkCanvas.getContext("2d"), fx = fxCanvas.getContext("2d");
   const LIME = "217,244,0";
   let W = 0, H = 0, dpr = 1, strokesRef = [];
-  const ripples = [];
+  const flashes = new Map();   // 線的 id → { t, len, sounding }
 
   function resize() {
     dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -48,33 +48,28 @@ DS.Ink = function (inkCanvas, fxCanvas) {
     });
   }
 
+  function path(ctx, pts) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x * W, pts[0].y * H);
+    if (pts.length === 1) ctx.lineTo(pts[0].x * W + 0.1, pts[0].y * H);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x * W, pts[i].y * H);
+  }
+
+  // 每一閃：整筆線亮起來，再慢慢暗回去，像方向燈
   function frame() {
     fx.clearRect(0, 0, W, H);
     const now = performance.now();
-    for (let i = ripples.length - 1; i >= 0; i--) {
-      const r = ripples[i], age = (now - r.t) / 1000, life = 0.9;
-      if (age > life) { ripples.splice(i, 1); continue; }
-      const k = age / life;
-      const x = r.x * W, y = r.y * H;
-      // 中心亮點
-      const g = fx.createRadialGradient(x, y, 0, x, y, 26);
-      g.addColorStop(0, "rgba(255,255,255," + (0.9 * (1 - k)).toFixed(3) + ")");
-      g.addColorStop(0.35, "rgba(" + LIME + "," + (0.5 * (1 - k)).toFixed(3) + ")");
-      g.addColorStop(1, "rgba(" + LIME + ",0)");
-      fx.fillStyle = g; fx.fillRect(x - 26, y - 26, 52, 52);
-      // 散開的圓圈；亂畫時圈比較抖
-      fx.strokeStyle = "rgba(" + LIME + "," + (0.6 * (1 - k)).toFixed(3) + ")";
-      fx.lineWidth = 1;
-      fx.beginPath();
-      const rad = 6 + k * (40 + r.curve * 30);
-      for (let a = 0; a <= 40; a++) {
-        const th = a / 40 * Math.PI * 2;
-        const wob = 1 + r.curve * 0.18 * Math.sin(th * 7 + r.seed);
-        const px = x + Math.cos(th) * rad * wob, py = y + Math.sin(th) * rad * wob;
-        if (a === 0) fx.moveTo(px, py); else fx.lineTo(px, py);
-      }
-      fx.stroke();
-    }
+    fx.lineCap = "round"; fx.lineJoin = "round";
+    flashes.forEach((f, id) => {
+      const k = Math.max(0, 1 - (now - f.t) / 1000 / f.len);
+      if (k <= 0) { flashes.delete(id); return; }
+      const s = strokesRef.find((x) => x.id === id);
+      if (!s || !s.points.length) { flashes.delete(id); return; }
+      const a = f.sounding ? 1 : 0.35;
+      path(fx, s.points);
+      fx.strokeStyle = "rgba(" + LIME + "," + (0.22 * k * a).toFixed(3) + ")"; fx.lineWidth = 12; fx.stroke();
+      fx.strokeStyle = "rgba(240,255,170," + (0.95 * k * a).toFixed(3) + ")"; fx.lineWidth = 2.2; fx.stroke();
+    });
     requestAnimationFrame(frame);
   }
 
@@ -94,8 +89,9 @@ DS.Ink = function (inkCanvas, fxCanvas) {
       for (let i = Math.max(1, from); i < s.points.length; i++) segment(s.points[i - 1], s.points[i]);
       s.drawn = s.points.length;
     },
-    ripple: function (n) { ripples.push({ x: n.x, y: n.y, curve: n.curve, t: performance.now(), seed: Math.random() * 6 }); },
-    clear: function () { ripples.length = 0; redraw(); },
+    /** 這一筆閃一下；len：亮多久（秒），約半個週期 */
+    flash: function (id, len, sounding) { flashes.set(id, { t: performance.now(), len: len, sounding: sounding }); },
+    clear: function () { flashes.clear(); redraw(); },
     size: () => ({ w: W, h: H })
   };
 };
