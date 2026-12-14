@@ -5,8 +5,9 @@
  *   - 線條像水中的水草：一直緩緩搖曳，但不會淡掉、不會消失。
  *   - 每一筆是一盞方向燈：照自己的週期閃亮並發聲（聲音規則見 signals.js）。
  *   - 每位觀眾一個顏色，畫的內容放在畫面上的一個隨機位置，彼此交疊。
- *   - 觀眾按「清除」，他的線才會從投影上移除；觀眾離開（關掉手機），
- *     他的線仍留在水裡繼續搖曳，只是不再閃、不再出聲。
+ *   - 觀眾按「清除」，他的線才會從投影上移除；觀眾離開（滑掉網頁、關掉手機），
+ *     聲音再照常持續 1 分半，之後只留下他最新的 3 筆繼續閃、繼續響，
+ *     其他的線仍在水裡搖曳，只是安靜下來。
  *
  * 鍵盤：P 控制面板　Q QR code　F 全螢幕　S 加一位模擬觀眾　D 減一位　A 自動模擬
  * ========================================================= */
@@ -17,7 +18,9 @@
     fadeOut: 2.5,        // 最早的線淡出要幾秒
     sway: 0.014,         // 搖曳幅度（畫面高度的比例）
     swaySpeed: 0.55,     // 搖曳速度
-    timeout: 12000       // 手機多久沒消息就當作離開（毫秒）
+    timeout: 12000,      // 手機多久沒消息就當作離開（毫秒）
+    linger: 90,          // 離開後，聲音再照常持續幾秒（1 分半）
+    keepAfterLeave: 3    // 之後只留下他最新的幾筆繼續閃、繼續響
   };
 
   const cfg = TS.Link.fromUrl();
@@ -55,7 +58,7 @@
       const s = strokes.get(key);
       if (s) { s.flash = performance.now(); s.flashLen = Math.min(0.55, bank.periodSeconds(key) * 0.6); s.sounding = info.sounding; }
     });
-    strokes.forEach((s, key) => { if (people.get(s.person).online && !s.dying) bank.set(key, s.f); });
+    strokes.forEach((s, key) => { if (!s.quiet && !s.dying) bank.set(key, s.f); });
   }
 
   function person(id, sim, pen) {
@@ -92,15 +95,28 @@
   function erase(pid) {
     [...strokes.keys()].forEach((k) => { if (strokes.get(k).person === pid) { strokes.delete(k); if (bank) bank.remove(k); } });
   }
-  // 觀眾離開：線留著，只是不再閃、不再出聲
+  // 觀眾離開（滑掉網頁、關掉手機）：聲音先照常繼續；過了 linger 秒，
+  // 只留下他最新畫的 keepAfterLeave 筆繼續閃、繼續響，其他的線留著但安靜下來
   function goOffline(pid) {
     const p = people.get(pid);
     if (!p || !p.online) return;
-    p.online = false;
-    strokes.forEach((s, k) => { if (s.person === pid && bank) bank.remove(k); });
+    p.online = false; p.leftAt = Date.now(); p.settled = false;
+  }
+  function settle(pid) {
+    const p = people.get(pid);
+    p.settled = true;
+    const mine = [...strokes.entries()].filter(([, s]) => s.person === pid && !s.dying);
+    mine.slice(0, Math.max(0, mine.length - DISPLAY.keepAfterLeave)).forEach(([k, s]) => {
+      s.quiet = true; if (bank) bank.remove(k);
+    });
   }
   function comeOnline(pid) {
-    strokes.forEach((s, k) => { if (s.person === pid && !s.dying && bank && !bank.has(k)) bank.set(k, s.f); });
+    const p = people.get(pid); p.settled = false;
+    strokes.forEach((s, k) => {
+      if (s.person !== pid || s.dying) return;
+      s.quiet = false;
+      if (bank && !bank.has(k)) bank.set(k, s.f);
+    });
   }
 
   /* ---------- 連線 ---------- */
@@ -120,7 +136,10 @@
   });
   setInterval(() => {
     const now = Date.now();
-    people.forEach((p, id) => { if (!p.sim && p.online && now - p.lastSeen > DISPLAY.timeout) goOffline(id); });
+    people.forEach((p, id) => {
+      if (!p.sim && p.online && now - p.lastSeen > DISPLAY.timeout) goOffline(id);
+      if (!p.online && !p.settled && now - p.leftAt > DISPLAY.linger * 1000) settle(id);
+    });
   }, 2000);
 
   /* ---------- 畫面：水中搖曳 ---------- */
@@ -154,7 +173,7 @@
       const born = Math.min(1, (now - s.born) / 1500);          // 新的線慢慢浮現
       const k = s.flash ? Math.max(0, 1 - (now - s.flash) / 1000 / s.flashLen) : 0;
       const fl = k * (s.sounding ? 1 : 0.4);
-      const base = p.online ? 0.5 : 0.28;
+      const base = s.quiet ? 0.28 : 0.5;
       const c = p.rgb, light = c.map((v) => Math.round(v + (255 - v) * 0.6 * fl)).join(",");
       draw(pts, "rgba(" + c.join(",") + "," + ((0.10 * born + 0.25 * fl) * fade).toFixed(3) + ")", 9 + fl * 8);
       draw(pts, "rgba(" + light + "," + ((base * born + 0.5 * fl) * fade).toFixed(3) + ")", 1.6 + fl * 1.4);
