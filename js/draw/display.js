@@ -24,6 +24,8 @@
   };
 
   const cfg = TS.Link.fromUrl();
+  const TILT = new URLSearchParams(location.search).get("phone") === "tilt";
+  if (TILT) document.querySelector("#qr p").textContent = "掃碼，傾斜手機畫一筆";
   const canvas = $("water"), g = canvas.getContext("2d");
   let W = 0, H = 0, dpr = 1;
   function resize() {
@@ -78,6 +80,7 @@
     const key = pid + "/" + String(sid).slice(0, 20);
     const clean = pts.slice(0, 400).map((q) => [Math.min(1, Math.max(0, +q[0] || 0)), Math.min(1, Math.max(0, +q[1] || 0))]);
     const ff = { y: +f.y || 0.5, speed: +f.speed || 0, curve: +f.curve || 0 };
+    if (Number.isFinite(+f.pan) && f.pan !== null) ff.pan = Math.max(-1, Math.min(1, +f.pan));   // 陀螺儀版：左右聲道
     const isNew = !strokes.has(key);
     strokes.set(key, { person: pid, pts: clean, f: ff, seed: Math.random() * 100, flash: 0, flashLen: 0.3, sounding: false,
                        born: isNew ? performance.now() : strokes.get(key).born });
@@ -251,7 +254,8 @@
 
   /* ---------- QR、狀態、控制面板 ---------- */
   function joinUrl() {
-    const u = new URL("draw.html", location.href);
+    // ?phone=tilt：QR code 改成打開陀螺儀版（tilt.html）
+    const u = new URL(TILT ? "tilt.html" : "draw.html", location.href);
     u.search = "";
     u.searchParams.set("room", cfg.room);
     if (cfg.mode === "local") u.searchParams.set("local", "1");
@@ -289,7 +293,8 @@
   $("p-max").addEventListener("input", (e) => { DS.SIGNAL_CONFIG.maxVoices = +e.target.value; $("p-max-v").textContent = e.target.value; });
   $("p-phone").hidden = cfg.mode !== "local";
   $("p-phone").addEventListener("click", () => window.open(joinUrl(), "_blank"));
-  $("p-local").href = location.pathname + (cfg.mode === "local" ? "" : "?local=1");
+  const extra = TILT ? "phone=tilt" : "";
+  $("p-local").href = location.pathname + (cfg.mode === "local" ? (extra ? "?" + extra : "") : "?local=1" + (extra ? "&" + extra : ""));
   $("p-local").textContent = cfg.mode === "local" ? "切換到正式模式（手機連線）" : "切換到本機測試模式（不用網路）";
 
   document.addEventListener("keydown", (e) => {

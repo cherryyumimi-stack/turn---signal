@@ -20,7 +20,10 @@ DS.strokeFeatures = function (stroke) {
   pts.forEach((p) => { y += p.y; sp += p.speed; c += p.curve; });
   const n = pts.length;
   // 只點一下（沒有移動）：當成中等速度的一盞燈
-  return { y: y / n, speed: n < 3 ? 0.4 : sp / n, curve: c / n };
+  const f = { y: y / n, speed: n < 3 ? 0.4 : sp / n, curve: c / n };
+  // 陀螺儀版的筆畫（stereo）：依整筆的左右位置決定聲音偏左或偏右
+  if (stroke.stereo) f.pan = (pts.reduce((a, p) => a + p.x, 0) / n - 0.5) * 2;
+  return f;
 };
 
 DS.Voice = function () {
