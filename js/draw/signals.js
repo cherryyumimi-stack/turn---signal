@@ -77,8 +77,13 @@ DS.SignalBank = function (ctx, dest) {
   }
 
   /* ---------- 一閃的聲音：「喀」＋一個有音高的短音 ---------- */
-  function flash(t, f, c, gain) {
-    const out = ctx.createGain(); out.gain.value = gain; out.connect(dest);
+  function flash(t, f, c, gain, pan) {
+    const out = ctx.createGain(); out.gain.value = gain;
+    // 左右聲道（陀螺儀版：方向燈在左邊就從左邊響）；畫畫版沒有 pan，維持置中
+    if (pan != null && ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)) * 0.8;
+      out.connect(p); p.connect(dest);
+    } else out.connect(dest);
 
     // 1) 繼電器的「喀」：很短的帶通雜訊，讓它聽起來像方向燈
     if (C.click > 0) {
@@ -131,7 +136,7 @@ DS.SignalBank = function (ctx, dest) {
         const sounding = on.has(id) && !skip;
         if (sounding) {
           const deg = s.deg + (Math.random() < C.neighborChance ? (Math.random() < 0.5 ? -1 : 1) : 0);
-          flash(t, freqOf(deg), s.curve, gain * s.level);
+          flash(t, freqOf(deg), s.curve, gain * s.level, s.pan);
         }
         const delay = Math.max(0, (t - now) * 1000);
         setTimeout(() => { if (running) onTick(id, { sounding: sounding, skip: skip }); }, delay);
@@ -150,7 +155,7 @@ DS.SignalBank = function (ctx, dest) {
     stop: function () { running = false; clearInterval(timer); },
     /**
      * 新增或更新一盞方向燈
-     * f：{ y, speed, curve }（0～1）。startNow：從下一格就開始閃（新的一筆）
+     * f：{ y, speed, curve }（0～1），可加 pan（-1 左～1 右）。startNow：從下一格就開始閃（新的一筆）
      */
     set: function (id, f, opts) {
       opts = opts || {};
@@ -160,7 +165,8 @@ DS.SignalBank = function (ctx, dest) {
         phase: old && !opts.restart ? old.phase : (running ? currentStep() : 0),
         order: old && !opts.restart ? old.order : ++order,
         level: opts.level == null ? (old ? old.level : 1) : opts.level,
-        live: !!opts.live, muted: !!opts.muted
+        live: !!opts.live, muted: !!opts.muted,
+        pan: Number.isFinite(f.pan) ? f.pan : null
       };
       signals.set(id, s);
     },
