@@ -9,7 +9,8 @@
  *   傾斜的快慢       → 筆的速度    → 閃爍快慢
  *   搖晃的強度       → 搖晃        → 音色（越搖越亮、越金屬），也讓閃爍變快
  *
- * 什麼時候算「一筆」：手機開始動 → 下筆；手機拿穩不動約 0.7 秒 → 這一筆畫完。
+ * 什麼時候算「一筆」（預設）：手指按住螢幕 → 下筆，放開 → 這一筆畫完。手指沒按時，光點照樣跟著傾斜移動，但不留線、不出聲。
+ * 網址加 ?mode=auto：不用按，手機開始動 → 下筆；拿穩不動約 0.7 秒 → 畫完。
  * 按「開始」那一刻手機的角度＝正中間（之後可以按「置中」重新設定）。
  *
  * 輸出的筆畫格式和 gesture.js 一樣：{ points: [{ x, y, speed, curve }] }，
@@ -41,6 +42,8 @@ DS.Tilt = function (on) {
   let speed = 0, shake = 0, drawing = false, stillFor = 0, lastT = 0, last = null;
   let source = "none";            // "sensor"｜"pointer"
   let running = false, lastAngle = null;
+  const auto = new URLSearchParams(location.search).get("mode") === "auto";
+  let holding = false, holdId = null;
 
   /* ---------- 感測器 ---------- */
   function screenAngle() {
@@ -81,6 +84,12 @@ DS.Tilt = function (on) {
 
   /* ---------- 沒有陀螺儀（電腦）：用滑鼠或手指位置代替 ---------- */
   let pointerOk = false, lastPtr = null;
+  function onDown(e) {
+    if (auto || holdId !== null || (e.target.closest && e.target.closest("button, a"))) return;
+    holdId = e.pointerId; holding = true;
+    onPointer(e);
+  }
+  function onUp(e) { if (e.pointerId === holdId) { holdId = null; holding = false; } }
   function onPointer(e) {
     if (!pointerOk || source === "sensor") return;
     source = "pointer";
@@ -118,7 +127,7 @@ DS.Tilt = function (on) {
 
     const f = features();
     if (!drawing) {
-      if (speed > T.moveOn || shake > 0.35) {
+      if (auto ? (speed > T.moveOn || shake > 0.35) : holding) {
         drawing = true; stillFor = 0; last = { x: pen.x, y: pen.y };
         strokes.push({ points: [point()], stereo: true });
         trim();
@@ -131,8 +140,10 @@ DS.Tilt = function (on) {
         trim();
       }
       on.move(f);
-      stillFor = speed < T.moveOff && shake < 0.15 ? stillFor + dt : 0;
-      if (stillFor > T.stillTime) end();
+      if (auto) {
+        stillFor = speed < T.moveOff && shake < 0.15 ? stillFor + dt : 0;
+        if (stillFor > T.stillTime) end();
+      } else if (!holding) end();
     }
     on.frame(pen, shake, drawing);
     requestAnimationFrame(frame);
@@ -172,10 +183,13 @@ DS.Tilt = function (on) {
       window.addEventListener("deviceorientation", onOrient);
       window.addEventListener("devicemotion", onMotion);
       window.addEventListener("pointermove", onPointer);
-      window.addEventListener("pointerdown", onPointer);
+      window.addEventListener("pointerdown", onDown);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
       requestAnimationFrame(frame);
     },
-    stop: function () { running = false; end(); },
+    stop: function () { running = false; holding = false; holdId = null; end(); },
+    auto: auto,
     /** 現在的角度當作正中間 */
     recenter: function () { if (raw) neutral = { x: raw.x, y: raw.y }; },
     /** 沒有陀螺儀時，允許用滑鼠／手指位置代替 */
