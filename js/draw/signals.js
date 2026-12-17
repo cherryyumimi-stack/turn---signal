@@ -53,7 +53,50 @@ DS.penIndex = function () {
   return i;
 };
 
-DS.SignalBank = function (ctx, dest) {
+/**
+ * 線的「形狀」：抖動程度與面積（畫畫版、陀螺儀版、投影頁共用）
+ *   rough：0＝很平滑（直線、圓弧都算平滑），1＝很抖（鋸齒、手抖、亂塗）
+ *          做法：沿著線每隔一小段取一個點，看「轉彎的角度」本身變化得多劇烈。
+ *          畫圓時每段都轉一樣的角度 → 變化小 → 平滑；鋸齒左右來回 → 變化大 → 抖。
+ *   size ：0＝很小（只點一下），1＝畫滿大半個畫面（用整筆線外框的對角線長度）
+ * pts：[{x, y}] 或 [[x, y]]，座標 0～1
+ */
+DS.SHAPE_CONFIG = {
+  step: 0.008,        // 每隔多遠取一個點（畫面比例）
+  roughFrom: 0.12,    // 轉角變化小於這個值都算平滑（弧度）
+  roughFull: 1.0,     // 轉角變化到這個值就算最抖
+  sizeFull: 0.85      // 外框對角線多長算「最大」
+};
+DS.shapeOf = function (pts) {
+  const C = DS.SHAPE_CONFIG;
+  const P = (pts || []).map((p) => (Array.isArray(p) ? { x: p[0], y: p[1] } : p));
+  if (P.length < 2) return { rough: 0, size: 0 };
+  let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+  P.forEach((p) => { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); });
+  const size = Math.min(1, Math.hypot(x1 - x0, y1 - y0) / C.sizeFull);
+  // 每隔 step 取一個點
+  const R = [P[0]];
+  for (let i = 1; i < P.length; i++) {
+    const a = R[R.length - 1];
+    if (Math.hypot(P[i].x - a.x, P[i].y - a.y) >= C.step) R.push(P[i]);
+  }
+  if (R.length < 4) return { rough: 0, size: size };
+  const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+  let prevDir = null, prevTurn = null, sum = 0, n = 0;
+  for (let i = 1; i < R.length; i++) {
+    const dir = Math.atan2(R[i].y - R[i - 1].y, R[i].x - R[i - 1].x);
+    if (prevDir !== null) {
+      const turn = wrap(dir - prevDir);
+      if (prevTurn !== null) { sum += Math.abs(turn - prevTurn); n++; }   // 這裡不繞回：鋸齒左右急轉時差值接近 2π，要算成很抖
+      prevTurn = turn;
+    }
+    prevDir = dir;
+  }
+  const j = n ? sum / n : 0;
+  return { rough: Math.min(1, Math.max(0, (j - C.roughFrom) / (C.roughFull - C.roughFrom))), size: size };
+};
+
+DS.SignalBank = function (ctx, dest, wet) {
   const C = DS.SIGNAL_CONFIG;
   const LOOKAHEAD = 0.15, TICK_MS = 25;
   const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -76,34 +119,41 @@ DS.SignalBank = function (ctx, dest) {
     return C.baseHz * Math.pow(2, oct + C.scale[i] / 12);
   }
 
-  /* ---------- 一閃的聲音：「喀」＋一個有音高的短音 ---------- */
-  function flash(t, f, c, gain, pan) {
-    const out = ctx.createGain(); out.gain.value = gain;
+  /* ---------- 一閃的聲音：「喀」＋一個有音高的短音 ----------
+   * c   ：音色（抖動程度）。0＝平滑：圓潤乾淨、音高很穩、尾音長（像敲玻璃杯、木琴）
+   *                        1＝很抖：沙沙的顆粒、音高跟著搖晃（顫音）、短促、偏金屬
+   * size：面積。0＝小：乾、短、近、小聲　1＝大：飽滿（多一層低八度）、尾音長、殘響多
+   */
+  function flash(t, f, c, gain, pan, size) {
+    size = size == null ? 0.4 : size;
+    const out = ctx.createGain(); out.gain.value = gain * (0.75 + 0.45 * size);
     // 左右聲道（陀螺儀版：方向燈在左邊就從左邊響）；畫畫版沒有 pan，維持置中
     if (pan != null && ctx.createStereoPanner) {
       const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)) * 0.8;
       out.connect(p); p.connect(dest);
     } else out.connect(dest);
+    // 面積越大，送進殘響越多（像在大空間裡迴盪）
+    if (wet) { const w = ctx.createGain(); w.gain.value = 0.05 + size * 0.9; out.connect(w); w.connect(wet); }
 
-    // 1) 繼電器的「喀」：很短的帶通雜訊，讓它聽起來像方向燈
+    // 1) 繼電器的「喀」：很短的帶通雜訊，讓它聽起來像方向燈（小的線，喀聲相對明顯）
     if (C.click > 0) {
       const n = ctx.createBufferSource(); n.buffer = noiseBuf;
       const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 2400 + c * 2500; bp.Q.value = 3;
       const g = ctx.createGain();
-      g.gain.setValueAtTime(C.click * 0.6, t); g.gain.setTargetAtTime(0, t, 0.006);
+      g.gain.setValueAtTime(C.click * (0.75 - 0.35 * size), t); g.gain.setTargetAtTime(0, t, 0.006);
       n.connect(bp); bp.connect(g); g.connect(out);
       n.start(t); n.stop(t + 0.06);
     }
 
-    // 2) 音高：FM 合成。直線＝圓潤（像木琴），越彎越亂＝越亮、越金屬、越短
-    const ratio = [1, 2, 3, 1.41, 3.53][Math.min(4, Math.floor(c * 5))];
-    const index = 0.4 + c * 5;
-    const tau = 0.22 - c * 0.15;
+    // 2) 音高：FM 合成
+    const ratio = c < 0.35 ? (c < 0.15 ? 1 : 2) : [3, 1.41, 3.53, 2.76][Math.min(3, Math.floor((c - 0.35) / 0.65 * 4))];
+    const index = 0.15 + c * c * 6;
+    const tau = (0.32 - c * 0.22) * (0.55 + size * 1.1);       // 尾音：平滑、大 → 長
     const amp = ctx.createGain();
     amp.gain.setValueAtTime(0, t);
-    amp.gain.linearRampToValueAtTime(0.3, t + 0.004);
+    amp.gain.linearRampToValueAtTime(0.3, t + 0.004 + size * 0.006);
     amp.gain.setTargetAtTime(0, t + 0.012, tau);
-    const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1400 + c * 6500;
+    const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1200 + c * 6500 + size * 800;
     amp.connect(lp); lp.connect(out);
     const car = ctx.createOscillator(); car.frequency.value = f;
     const mod = ctx.createOscillator(); mod.frequency.value = f * ratio;
@@ -111,7 +161,37 @@ DS.SignalBank = function (ctx, dest) {
     mg.gain.setValueAtTime(f * index, t); mg.gain.setTargetAtTime(f * index * 0.15, t, tau * 0.5);
     mod.connect(mg); mg.connect(car.frequency); car.connect(amp);
     const end = t + tau * 7 + 0.02;
-    car.start(t); mod.start(t); car.stop(end); mod.stop(end);
+    const oscs = [car, mod];
+
+    // 3) 抖的線：音高跟著搖晃（顫音），越抖越快、越深
+    if (c > 0.15) {
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 5 + c * 9 + Math.random() * 2;
+      const lg = ctx.createGain(); lg.gain.value = f * 0.045 * (c - 0.15);
+      lfo.connect(lg); lg.connect(car.frequency); oscs.push(lfo);
+    }
+    // 4) 抖的線：沙沙的顆粒（一段忽大忽小的雜訊）
+    if (c > 0.3) {
+      const n = ctx.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+      const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = Math.min(9000, f * 4); bp.Q.value = 1.2;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.22 * (c - 0.3), t + 0.005);
+      g.gain.setTargetAtTime(0, t + 0.01, tau * 0.8);
+      const am = ctx.createOscillator(); am.type = "square"; am.frequency.value = 22 + c * 30;   // 顆粒感
+      const amg = ctx.createGain(); amg.gain.value = 0.5;
+      const grain = ctx.createGain(); grain.gain.value = 0.5;
+      am.connect(amg); amg.connect(grain.gain);
+      n.connect(bp); bp.connect(grain); grain.connect(g); g.connect(out);
+      n.start(t); n.stop(end); am.start(t); am.stop(end);
+    }
+    // 5) 大的線：多一層低八度的圓潤聲音，聽起來比較飽滿
+    if (size > 0.35) {
+      const sub = ctx.createOscillator(); sub.type = "sine"; sub.frequency.value = f / 2;
+      const sg = ctx.createGain();
+      sg.gain.setValueAtTime(0, t); sg.gain.linearRampToValueAtTime(0.22 * (size - 0.35), t + 0.012);
+      sg.gain.setTargetAtTime(0, t + 0.02, tau * 1.3);
+      sub.connect(sg); sg.connect(out); oscs.push(sub);
+    }
+    oscs.forEach((o) => { o.start(t); o.stop(end + tau * 2); });
   }
 
   /* ---------- 排程：每一格檢查哪些方向燈這一格要閃 ---------- */
@@ -136,7 +216,7 @@ DS.SignalBank = function (ctx, dest) {
         const sounding = on.has(id) && !skip;
         if (sounding) {
           const deg = s.deg + (Math.random() < C.neighborChance ? (Math.random() < 0.5 ? -1 : 1) : 0);
-          flash(t, freqOf(deg), s.curve, gain * s.level, s.pan);
+          flash(t, freqOf(deg), s.tone, gain * s.level, s.pan, s.size);
         }
         const delay = Math.max(0, (t - now) * 1000);
         setTimeout(() => { if (running) onTick(id, { sounding: sounding, skip: skip }); }, delay);
@@ -155,13 +235,16 @@ DS.SignalBank = function (ctx, dest) {
     stop: function () { running = false; clearInterval(timer); },
     /**
      * 新增或更新一盞方向燈
-     * f：{ y, speed, curve }（0～1），可加 pan（-1 左～1 右）。startNow：從下一格就開始閃（新的一筆）
+     * f：{ y, speed, curve }（0～1），可加 rough、size（0～1）與 pan（-1 左～1 右）。startNow：從下一格就開始閃（新的一筆）
      */
     set: function (id, f, opts) {
       opts = opts || {};
       const old = signals.get(id);
       const s = {
         period: periodOf(f.speed), deg: degreeOf(f.y), curve: clamp01(f.curve),
+        // 音色：有線的抖動程度（rough）就主要看它，沒有就用彎曲度（舊資料）
+        tone: Number.isFinite(f.rough) ? clamp01(0.8 * f.rough + 0.2 * clamp01(f.curve)) : clamp01(f.curve),
+        size: Number.isFinite(f.size) ? clamp01(f.size) : null,
         phase: old && !opts.restart ? old.phase : (running ? currentStep() : 0),
         order: old && !opts.restart ? old.order : ++order,
         level: opts.level == null ? (old ? old.level : 1) : opts.level,

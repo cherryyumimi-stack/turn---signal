@@ -8,7 +8,7 @@
 window.DS = window.DS || {};
 
 DS.VOICE_CONFIG = {
-  reverb: 0.25,      // 空間感
+  reverb: 0.12,      // 基本的空間感（面積大的線會再多送一些進殘響）
   maxGain: 0.85      // 總音量上限（後面有限幅器）
 };
 
@@ -23,6 +23,9 @@ DS.strokeFeatures = function (stroke) {
   const f = { y: y / n, speed: n < 3 ? 0.4 : sp / n, curve: c / n };
   // 陀螺儀版的筆畫（stereo）：依整筆的左右位置決定聲音偏左或偏右
   if (stroke.stereo) f.pan = (pts.reduce((a, p) => a + p.x, 0) / n - 0.5) * 2;
+  // 線的形狀：抖動程度 → 音色，面積 → 飽滿度、尾音、殘響（見 signals.js 的 DS.shapeOf）
+  const sh = DS.shapeOf(pts);
+  f.rough = sh.rough; f.size = sh.size;
   return f;
 };
 
@@ -43,7 +46,7 @@ DS.Voice = function () {
     const verb = ctx.createConvolver(); verb.buffer = impulse(1.8);
     const send = ctx.createGain(); send.gain.value = C.reverb;
     dry.connect(send); send.connect(verb); verb.connect(master);
-    bank = DS.SignalBank(ctx, dry);
+    bank = DS.SignalBank(ctx, dry, verb);
     bank.onTick((id, info) => onFlash(id, info));
     // iPhone 靜音鍵開著時，Web Audio 會沒聲音；同時播一段無聲音檔可以避開
     try { silentEl = new Audio(silentWav()); silentEl.loop = true; silentEl.setAttribute("playsinline", ""); } catch (e) {}
@@ -80,8 +83,13 @@ DS.Voice = function () {
       setTimeout(() => { if (!running && ctx) ctx.suspend(); }, 300);
     },
     /** 正在畫的這一筆：即時更新（first＝剛放下手指） */
-    live: function (id, f, first) {
+    live: function (id, f, first, stroke) {
       if (!bank) return;
+      // 畫的當下也跟著線的形狀變（每多 8 個點重算一次，避免太耗電）
+      if (stroke && stroke.points.length > 1) {
+        if (!stroke.shape || stroke.points.length - stroke.shapeN >= 8) { stroke.shape = DS.shapeOf(stroke.points); stroke.shapeN = stroke.points.length; }
+        f = Object.assign({}, f, stroke.shape);
+      }
       bank.set(id, f, { live: true, restart: first, level: 1 });
     },
     /** 這一筆畫完：用整筆平均值定下來 */

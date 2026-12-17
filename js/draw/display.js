@@ -53,9 +53,9 @@
     const n = Math.floor(ctx.sampleRate * 2.6), b = ctx.createBuffer(2, n, ctx.sampleRate);
     for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3); }
     verb.buffer = b;
-    const send = ctx.createGain(); send.gain.value = 0.32;
+    const send = ctx.createGain(); send.gain.value = 0.16;   // 基本殘響；面積大的線再多送一些（signals.js）
     dry.connect(send); send.connect(verb); verb.connect(master);
-    bank = DS.SignalBank(ctx, dry);
+    bank = DS.SignalBank(ctx, dry, verb);
     bank.onTick((key, info) => {
       const s = strokes.get(key);
       if (s) { s.flash = performance.now(); s.flashLen = Math.min(0.55, bank.periodSeconds(key) * 0.6); s.sounding = info.sounding; }
@@ -81,6 +81,9 @@
     const clean = pts.slice(0, 400).map((q) => [Math.min(1, Math.max(0, +q[0] || 0)), Math.min(1, Math.max(0, +q[1] || 0))]);
     const ff = { y: +f.y || 0.5, speed: +f.speed || 0, curve: +f.curve || 0 };
     if (Number.isFinite(+f.pan) && f.pan !== null) ff.pan = Math.max(-1, Math.min(1, +f.pan));   // 陀螺儀版：左右聲道
+    // 線的形狀：手機有傳就用，舊版手機沒傳就在這裡從座標算
+    const sh = Number.isFinite(+f.rough) && f.rough !== null ? { rough: +f.rough, size: +f.size || 0 } : DS.shapeOf(clean);
+    ff.rough = Math.min(1, Math.max(0, sh.rough)); ff.size = Math.min(1, Math.max(0, sh.size));
     const isNew = !strokes.has(key);
     strokes.set(key, { person: pid, pts: clean, f: ff, seed: Math.random() * 100, flash: 0, flashLen: 0.3, sounding: false,
                        born: isNew ? performance.now() : strokes.get(key).born });

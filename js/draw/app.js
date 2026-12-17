@@ -54,7 +54,7 @@
     },
     move: (f) => {
       const s = gesture.strokes[gesture.strokes.length - 1];
-      voice.live(s.id, f, false);
+      voice.live(s.id, f, false, s);
       ink.drawTail();
     },
     end: (f, s) => {

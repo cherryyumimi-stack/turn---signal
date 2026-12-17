@@ -89,7 +89,7 @@
       $("hint").classList.add("gone");
     },
     move: (f) => {
-      voice.live(liveId, f, false);
+      voice.live(liveId, f, false, tilt.strokes[tilt.strokes.length - 1]);
       ink.drawTail();
     },
     end: (f, s) => {
