@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>試寫紙・我的方向燈</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400&family=IBM+Plex+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="css/draw.css">
+</head>
+<body>
+  <div class="paper">
+    <canvas id="ink"></canvas>
+    <canvas id="fx" aria-label="你畫過的線"></canvas>
+  </div>
+  <header class="bar">
+    <span class="label">sound paper · replay</span>
+    <span class="status" id="date"></span>
+    <span class="buttons"><a class="btn" href="draw.html" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit">再畫一張</a></span>
+  </header>
+  <section class="intro" id="intro">
+    <p class="label">sound paper · replay</p>
+    <h1 id="title">你留下的方向燈</h1>
+    <p class="note" id="sub">請打開聲音。</p>
+    <button class="btn big" id="play" type="button">播放</button>
+  </section>
+<script src="js/draw/signals.js"></script>
+<script src="js/draw/voice.js"></script>
+<script src="js/draw/ink.js"></script>
+<script src="js/draw/keep.js"></script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  let data = null;
+  try { data = DS.Keep.decode(location.hash.slice(1)); } catch (e) {}
+  if (!data || !data.strokes.length) {
+    $("title").textContent = "這個連結讀不出來";
+    $("sub").textContent = "可能是連結被截斷了。";
+    $("play").textContent = "去畫一張"; $("play").onclick = () => { location.href = "draw.html"; };
+    return;
+  }
+  const pad = (n) => String(n).padStart(2, "0"), d = data.date;
+  $("date").textContent = d.getFullYear() + "." + pad(d.getMonth() + 1) + "." + pad(d.getDate()) + "｜" + DS.PENS[data.pen].name;
+  $("sub").innerHTML = data.strokes.length + " 盞方向燈・" + DS.PENS[data.pen].name + "<br>請打開聲音。";
+  const ink = DS.Ink($("ink"), $("fx"), data.pen);
+  ink.use(data.strokes);
+  const voice = DS.Voice();
+  voice.onFlash((id, info) => ink.flash(id, Math.min(0.5, voice.period(id) * 0.55), info.sounding));
+  $("play").addEventListener("click", () => {
+    voice.start();
+    // 一盞一盞亮起來，像當時一筆一筆畫
+    data.strokes.forEach((s, i) => setTimeout(() => voice.finish(s.id, s), i * 700));
+    $("intro").hidden = true;
+  });
+  document.addEventListener("visibilitychange", () => { if ($("intro").hidden) { if (document.hidden) voice.pause(); else voice.start(); } });
+})();
+</script>
+</body>
+</html>

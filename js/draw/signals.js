@@ -30,21 +30,23 @@ DS.SIGNAL_CONFIG = {
 };
 
 /**
- * 文具色：每支手機隨機分到一種，像在文具店試寫不同的筆。
- * 因為投影是黑底，顏色都比真的墨水亮一點；黑色原子筆改成鉛筆灰。
+ * 筆的顏色：紅綠燈＋方向燈的色系（2026-12-18 從文具色換成這組）
+ * 四個色系 × 三種深淺＝12 色，每支手機隨機分到一種，手機和投影上同色。
+ * 色系只有四個，所以靠深淺拉開差異；投影上的線還會隨形狀、閃爍明暗變化。
  */
 DS.PENS = [
-  { name: "藍色原子筆", rgb: [56, 110, 255] },
-  { name: "紅色原子筆", rgb: [238, 64, 58] },
-  { name: "綠色原子筆", rgb: [44, 178, 96] },
-  { name: "紫色中性筆", rgb: [150, 96, 230] },
-  { name: "粉紅中性筆", rgb: [245, 110, 170] },
-  { name: "天藍中性筆", rgb: [70, 190, 240] },
-  { name: "螢光黃", rgb: [236, 246, 60] },
-  { name: "螢光橘", rgb: [255, 150, 50] },
-  { name: "螢光綠", rgb: [150, 245, 90] },
-  { name: "咖啡色", rgb: [176, 122, 70] },
-  { name: "鉛筆灰", rgb: [185, 185, 190] }
+  { name: "紅燈", rgb: [255, 52, 44] },
+  { name: "深紅燈", rgb: [214, 28, 58] },
+  { name: "淺紅燈", rgb: [255, 120, 104] },
+  { name: "黃燈", rgb: [255, 196, 0] },
+  { name: "琥珀燈", rgb: [255, 160, 20] },
+  { name: "淺黃燈", rgb: [255, 228, 120] },
+  { name: "綠燈", rgb: [0, 224, 140] },
+  { name: "青綠燈", rgb: [30, 214, 210] },
+  { name: "淺綠燈", rgb: [130, 245, 160] },
+  { name: "方向燈", rgb: [255, 120, 0] },
+  { name: "深方向燈", rgb: [236, 84, 12] },
+  { name: "淺方向燈", rgb: [255, 170, 90] }
 ];
 DS.penIndex = function () {
   // 同一支手機在同一次瀏覽中顏色固定
@@ -101,6 +103,7 @@ DS.SignalBank = function (ctx, dest, wet) {
   const LOOKAHEAD = 0.15, TICK_MS = 25;
   const clamp01 = (v) => Math.min(1, Math.max(0, v));
   const signals = new Map();     // id → { period, deg, curve, phase, order, level }
+  const pings = new Set();       // 下一格額外閃一下（舊的線「回應」新的線）
   let order = 0, running = false, timer = null, t0 = 0, nextStep = 0;
   let onTick = function () {};
 
@@ -210,10 +213,11 @@ DS.SignalBank = function (ctx, dest, wet) {
       const on = audibleSet();
       const gain = 0.9 / Math.sqrt(Math.max(1, on.size));
       signals.forEach((s, id) => {
-        if ((step - s.phase) % s.period !== 0 || step < s.phase) return;
-        const skip = !s.live && Math.random() < C.skipChance;
+        const pinged = pings.delete(id);
+        if (!pinged && ((step - s.phase) % s.period !== 0 || step < s.phase)) return;
+        const skip = !pinged && !s.live && Math.random() < C.skipChance;
         const t = Math.max(now + 0.003, tBase + (Math.random() * 2 - 1) * C.humanize);
-        const sounding = on.has(id) && !skip;
+        const sounding = (on.has(id) || pinged) && !skip;
         if (sounding) {
           const deg = s.deg + (Math.random() < C.neighborChance ? (Math.random() < 0.5 ? -1 : 1) : 0);
           flash(t, freqOf(deg), s.tone, gain * s.level, s.pan, s.size);
@@ -254,6 +258,8 @@ DS.SignalBank = function (ctx, dest, wet) {
       signals.set(id, s);
     },
     remove: function (id) { signals.delete(id); },
+    /** 這盞燈在下一格額外閃一下（不管它的週期、也不管同時出聲上限） */
+    ping: function (id) { if (signals.has(id)) pings.add(id); },
     clear: function () { signals.clear(); },
     has: (id) => signals.has(id),
     size: () => signals.size,

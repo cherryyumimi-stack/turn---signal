@@ -20,7 +20,12 @@
     swaySpeed: 0.55,     // 搖曳速度
     timeout: 12000,      // 手機多久沒消息就當作離開（毫秒）
     linger: 90,          // 離開後，聲音再照常持續幾秒（1 分半）
-    keepAfterLeave: 3    // 之後只留下他最新的幾筆繼續閃、繼續響
+    keepAfterLeave: 3,   // 之後只留下他最新的幾筆繼續閃、繼續響
+    ghosts: 6,           // 開場從之前幾場的紀錄裡，隨機挑幾筆舊的線回來（控制面板可調 0～12）
+    ghostAlpha: 0.6,     // 舊的線：保留原本的顏色，但淡一點
+    ghostLevel: 0.35,    // 舊的線：聲音也小聲一點
+    ghostRotate: 75,     // 每隔幾秒，換掉一筆舊的線（一筆淡出、另一筆浮現）
+    echoChance: 0.8      // 有人畫新的一筆時，音高相近的舊線「回應」閃一下的機率
   };
 
   const cfg = TS.Link.fromUrl();
@@ -60,18 +65,20 @@
       const s = strokes.get(key);
       if (s) { s.flash = performance.now(); s.flashLen = Math.min(0.55, bank.periodSeconds(key) * 0.6); s.sounding = info.sounding; }
     });
-    strokes.forEach((s, key) => { if (!s.quiet && !s.dying) bank.set(key, s.f); });
+    strokes.forEach((s, key) => { if (!s.quiet && !s.dying) bank.set(key, s.f, { level: s.ghost ? DISPLAY.ghostLevel : 1 }); });
   }
 
   function person(id, sim, pen) {
     let p = people.get(id);
     if (!p) {
-      // 顏色：手機自己隨機抽到的文具色（模擬觀眾則在這裡抽）
+      // 顏色：手機自己隨機抽到的燈色（模擬觀眾則在這裡抽）
       const i = pen >= 0 && pen < DS.PENS.length ? pen | 0 : Math.floor(Math.random() * DS.PENS.length);
       p = { rgb: DS.PENS[i].rgb, cx: 0.15 + Math.random() * 0.7,
             online: true, sim: !!sim, lastSeen: Date.now() };
       people.set(id, p);
     }
+    // 手機先傳 hello（沒有顏色）再傳線：收到手機抽到的顏色時一律以它為準，投影和手機才會同色
+    if (pen >= 0 && pen < DS.PENS.length) p.rgb = DS.PENS[pen | 0].rgb;
     p.online = true; p.lastSeen = Date.now();
     return p;
   }
@@ -89,10 +96,53 @@
                        born: isNew ? performance.now() : strokes.get(key).born });
     if (bank) bank.set(key, ff, { restart: isNew });
     trimOldest();
+    if (isNew) echo(ff);
+    return { key: key, pts: clean, f: ff };
+  }
+
+  /* ---------- 舊的線（之前幾場留下來的） ---------- */
+  let ghostN = 0;
+  function liveGhosts() { return [...strokes.entries()].filter(([, s]) => s.ghost && !s.dying); }
+  function addGhost() {
+    const shown = new Set(liveGhosts().map(([, s]) => s.archiveKey));
+    // 不挑已經在畫面上的（包括那位觀眾這次又連上、線還在場上的）
+    const pool = DS.Archive.past().filter((r) => !shown.has(r.session + "|" + r.key) && !strokes.has(r.key));
+    if (!pool.length) return false;
+    const r = pool[Math.floor(Math.random() * pool.length)];
+    const pid = "ghost-" + (++ghostN), key = pid + "/g";
+    people.set(pid, { rgb: r.rgb, cx: 0.15 + Math.random() * 0.7, online: true, ghost: true, lastSeen: Infinity });
+    strokes.set(key, { person: pid, pts: r.pts, f: r.f, seed: Math.random() * 100, flash: 0, flashLen: 0.3, sounding: false,
+                       born: performance.now(), ghost: true, archiveKey: r.session + "|" + r.key });
+    if (bank) bank.set(key, r.f, { restart: true, level: DISPLAY.ghostLevel });
+    return true;
+  }
+  function removeGhost(key) {
+    const s = strokes.get(key);
+    if (!s || s.dying) return;
+    s.dying = performance.now();
+    if (bank) bank.remove(key);
+    setTimeout(() => people.delete(s.person), DISPLAY.fadeOut * 1000 + 500);
+  }
+  function fillGhosts() {
+    const g = liveGhosts();
+    for (let i = g.length; i < DISPLAY.ghosts; i++) if (!addGhost()) break;
+    g.slice(0, Math.max(0, g.length - DISPLAY.ghosts)).forEach(([k]) => removeGhost(k));
+  }
+  // 慢慢輪替：最早回來的那一筆淡出，換另一筆浮現
+  setInterval(() => {
+    const g = liveGhosts();
+    if (g.length && DS.Archive.past().length > g.length) { removeGhost(g[0][0]); addGhost(); }
+  }, DISPLAY.ghostRotate * 1000);
+  // 回應：有人畫了新的一筆，音高最接近的那一筆舊線過一會兒閃一下，像在回話
+  function echo(f) {
+    if (Math.random() > DISPLAY.echoChance) return;
+    let best = null, d = 0.3;
+    liveGhosts().forEach(([k, s]) => { const dd = Math.abs(s.f.y - f.y); if (dd < d) { d = dd; best = k; } });
+    if (best) setTimeout(() => { if (bank) bank.ping(best); }, 500 + Math.random() * 1000);
   }
   // 太多時，從最早畫的那一筆開始淡出移除（Map 依加入順序排列，第一個就是最早的）
   function trimOldest() {
-    const alive = [...strokes.entries()].filter(([, s]) => !s.dying);
+    const alive = [...strokes.entries()].filter(([, s]) => !s.dying && !s.ghost);
     for (let i = 0; i < alive.length - DISPLAY.maxStrokes; i++) {
       alive[i][1].dying = performance.now();
       if (bank) bank.remove(alive[i][0]);
@@ -133,9 +183,13 @@
       const known = people.has(id), wasOffline = known && !people.get(id).online;
       if (m.type === "bye") { goOffline(id); return; }
       if (!known && m.type === "ping") { link.send(id, { type: "who" }); return; }
-      person(id);
+      person(id, false, m.pen);
       if (wasOffline) comeOnline(id);
-      if (m.type === "stroke" && m.f) { person(id, false, m.pen); addStroke(id, m.sid, m.pts, m.f); }
+      if (m.type === "stroke" && m.f) {
+        const p = person(id, false, m.pen), r = addStroke(id, m.sid, m.pts, m.f);
+        if (r) DS.Archive.add({ key: r.key, pts: r.pts, f: r.f, rgb: p.rgb });   // 記下來，之後的場次會回來
+        if (r) liveGhosts().forEach(([k, g]) => { if (g.archiveKey.endsWith("|" + r.key)) { removeGhost(k); addGhost(); } });
+      }
       else if (m.type === "erase") erase(id);
     },
     onClose: (id) => goOffline(id)
@@ -180,6 +234,7 @@
       const k = s.flash ? Math.max(0, 1 - (now - s.flash) / 1000 / s.flashLen) : 0;
       const fl = k * (s.sounding ? 1 : 0.4);
       const base = s.quiet ? 0.28 : 0.5;
+      if (s.ghost) fade *= DISPLAY.ghostAlpha;          // 舊的線：原本的顏色，淡一點
       const c = p.rgb, light = c.map((v) => Math.round(v + (255 - v) * 0.6 * fl)).join(",");
       draw(pts, "rgba(" + c.join(",") + "," + ((0.10 * born + 0.25 * fl) * fade).toFixed(3) + ")", 9 + fl * 8);
       draw(pts, "rgba(" + light + "," + ((base * born + 0.5 * fl) * fade).toFixed(3) + ")", 1.6 + fl * 1.4);
@@ -210,6 +265,7 @@
     }
   }
   requestAnimationFrame(frame);
+  fillGhosts();
 
   /* ---------- 模擬觀眾 ---------- */
   let simN = 0;
@@ -270,9 +326,10 @@
 
   const STATUS = { connecting: "連線中…", reconnecting: "重新連線中…", ready: "可以加入", busy: "房間名稱被佔用，5 秒後重試", offline: "網路連不上，5 秒後重試" };
   setInterval(() => {
-    const on = [...people.values()].filter((p) => p.online).length;
+    const on = [...people.values()].filter((p) => p.online && !p.ghost).length;
     $("p-status").textContent = (cfg.mode === "local" ? "本機測試模式" : "連線：" + (STATUS[linkState] || linkState)) +
       "｜房間 " + cfg.room + "｜在場 " + on + " 人｜線 " + [...strokes.values()].filter((s) => !s.dying).length + " 筆";
+    $("p-archive").textContent = "已記下 " + DS.Archive.count() + " 筆（" + DS.Archive.sessions() + " 場）｜舊的線 " + liveGhosts().length + " 筆";
     $("dot").className = "dot " + (cfg.mode === "local" || linkState === "ready" ? "ok" : "wait");
   }, 1000);
 
@@ -289,7 +346,28 @@
   $("p-keep").addEventListener("input", (e) => { DISPLAY.maxStrokes = +e.target.value; $("p-keep-v").textContent = e.target.value; trimOldest(); });
   $("p-auto").addEventListener("click", () => setAuto(!auto));
   $("p-clear").addEventListener("click", () => { setAuto(false); [...people.entries()].forEach(([id, p]) => { if (p.sim) { erase(id); people.delete(id); } }); });
-  $("p-all").addEventListener("click", () => { [...strokes.keys()].forEach((k) => { strokes.delete(k); bank && bank.remove(k); }); });
+  $("p-all").addEventListener("click", () => { [...strokes.keys()].forEach((k) => { if (strokes.get(k).ghost) return; strokes.delete(k); bank && bank.remove(k); }); });
+  $("p-ghosts").addEventListener("input", (e) => { DISPLAY.ghosts = +e.target.value; $("p-ghosts-v").textContent = e.target.value; fillGhosts(); });
+  $("p-export").addEventListener("click", () => DS.Archive.exportFile());
+  $("p-import").addEventListener("click", () => $("p-file").click());
+  $("p-file").addEventListener("change", (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    file.text().then((t) => { const n = DS.Archive.importText(t); $("p-msg").textContent = "匯入了 " + n + " 筆"; fillGhosts(); })
+      .catch(() => { $("p-msg").textContent = "這個檔案讀不出來"; });
+    e.target.value = "";
+  });
+  // 清空紀錄要按兩次（避免誤按），3 秒內沒按第二次就取消
+  let wipeArmed = null;
+  $("p-wipe").addEventListener("click", () => {
+    if (!wipeArmed) {
+      $("p-wipe").textContent = "再按一次就清空（無法復原）";
+      wipeArmed = setTimeout(() => { wipeArmed = null; $("p-wipe").textContent = "清空紀錄"; }, 3000);
+      return;
+    }
+    clearTimeout(wipeArmed); wipeArmed = null;
+    DS.Archive.clear(); liveGhosts().forEach(([k]) => removeGhost(k));
+    $("p-wipe").textContent = "清空紀錄"; $("p-msg").textContent = "紀錄已清空";
+  });
   $("p-qr").addEventListener("click", () => toggle("qr"));
   $("p-full").addEventListener("click", fullscreen);
   $("p-volume").addEventListener("input", (e) => { if (master) master.gain.value = e.target.value / 100; });

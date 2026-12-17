@@ -43,3 +43,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .intro h1 { margin: 0; font-weight: 400; font-size: 1.5rem; line-height: 1.6; letter-spacing: .04em; }
 .note { margin: 0; color: var(--dim); font-size: .88rem; }
 .bar .status { color: var(--dim); font-size: .78rem; flex: 1; text-align: center; }
+
+/* 帶走（keep.js） */
+.bar .buttons { display: flex; gap: 8px; pointer-events: auto; }
+.keep {
+  position: fixed; inset: 0; z-index: 10; background: rgba(5,5,5,.96); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 14px; padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
+  text-align: center; -webkit-touch-callout: default;
+}
+.keep img { max-width: min(78vw, 420px); max-height: 58vh; border: 1px solid var(--hair); -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }
+.keep-buttons { display: flex; gap: 10px; }
+.keep .link { background: none; border: 0; color: var(--dim); text-decoration: underline; min-height: 44px; }
+.keep-msg { word-break: break-all; max-width: 26em; }
