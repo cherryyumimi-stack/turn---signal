@@ -26,7 +26,7 @@
   }
   function sendAll() {
     if (!link) return;
-    link.send({ type: "hello", id: myId });
+    link.send({ type: "hello", id: myId, pen: DS.penIndex() });
     gesture.strokes.forEach((s) => s.done && link.send(strokeMsg(s)));
   }
   function connect() {
@@ -75,6 +75,11 @@
     started = true;
     $("intro").hidden = true;
     if (linked && !link) connect();
+  });
+
+  // 帶走：卡片圖＋重播連結（keep.js）；還沒畫完任何一筆時提示一下
+  $("keep").addEventListener("click", () => {
+    if (!DS.Keep.open(gesture.strokes)) { const h = $("hint"); h.classList.remove("gone"); setTimeout(() => h.classList.add("gone"), 1800); }
   });
 
   $("clear").addEventListener("click", () => {

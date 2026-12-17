@@ -1,6 +1,5 @@
 /* 陀螺儀版：沿用 draw.css，只多了光點畫布、左右方向燈和按鈕列 */
 #pen { pointer-events: none; }
-.bar .buttons { display: flex; gap: 8px; pointer-events: auto; }
 .arrow {
   position: fixed; top: 50%; width: 0; height: 0; margin-top: -18px; pointer-events: none;
   border-top: 18px solid transparent; border-bottom: 18px solid transparent;

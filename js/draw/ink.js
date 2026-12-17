@@ -8,9 +8,9 @@
  * ========================================================= */
 window.DS = window.DS || {};
 
-DS.Ink = function (inkCanvas, fxCanvas) {
+DS.Ink = function (inkCanvas, fxCanvas, penIdx) {
   const ink = inkCanvas.getContext("2d"), fx = fxCanvas.getContext("2d");
-  const PEN = DS.PENS[DS.penIndex()].rgb;          // 這支手機的筆的顏色
+  const PEN = DS.PENS[penIdx == null ? DS.penIndex() : penIdx].rgb;   // 這支手機的筆的顏色（重播頁由連結指定）
   const LIME = PEN.join(",");
   let W = 0, H = 0, dpr = 1, strokesRef = [];
   const flashes = new Map();   // 線的 id → { t, len, sounding }

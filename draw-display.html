@@ -44,6 +44,18 @@
     <label class="row"><span class="label">同時出聲上限</span><input type="range" id="p-max" min="2" max="16" value="8"><span id="p-max-v">8</span></label>
     <label class="row"><span class="label">音量</span><input type="range" id="p-volume" min="0" max="100" value="80"></label>
   </div>
+  <div class="group">
+    <p class="label">紀錄（存在這台電腦）</p>
+    <p class="status" id="p-archive"></p>
+    <label class="row"><span class="label">舊的線回來幾筆</span><input type="range" id="p-ghosts" min="0" max="12" value="6"><span id="p-ghosts-v">6</span></label>
+    <div class="buttons">
+      <button class="btn small" id="p-export" type="button">匯出紀錄</button>
+      <button class="btn small" id="p-import" type="button">匯入紀錄</button>
+      <button class="btn small" id="p-wipe" type="button">清空紀錄</button>
+    </div>
+    <input type="file" id="p-file" accept=".json,application/json" hidden>
+    <p class="status" id="p-msg"></p>
+  </div>
   <div class="buttons">
     <button class="btn small" id="p-qr" type="button">QR code（Q）</button>
     <button class="btn small" id="p-full" type="button">全螢幕（F）</button>
@@ -58,6 +70,7 @@
 <script src="js/vendor/qrcode.js"></script>
 <script src="js/exhibit-link.js"></script>
 <script src="js/draw/signals.js"></script>
+<script src="js/draw/archive.js"></script>
 <script src="js/draw/display.js"></script>
 </body>
 </html>
