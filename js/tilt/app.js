@@ -89,7 +89,7 @@
       $("hint").classList.add("gone");
     },
     move: (f) => {
-      voice.live(liveId, f, false);
+      voice.live(liveId, f, false, tilt.strokes[tilt.strokes.length - 1]);
       ink.drawTail();
     },
     end: (f, s) => {
@@ -102,6 +102,10 @@
     frame: drawPen
   });
   ink.use(tilt.strokes);
+  if (tilt.auto) {   // ?mode=auto：不用按住，動起來就下筆
+    $("hint").innerHTML = "慢慢傾斜手機<br><span>拿穩不動，這一筆就畫完了</span>";
+    document.querySelector(".intro .note").innerHTML = "請打開聲音，手機平拿在胸前。<br>按下開始時的角度，就是正中間。";
+  }
   voice.onFlash((id, info) => {
     const len = Math.min(0.5, voice.period(id) * 0.55);
     ink.flash(id, len, info.sounding || linked);
@@ -122,7 +126,7 @@
       setTimeout(() => {
         if (tilt.source() !== "sensor") {
           tilt.allowPointer();
-          if (!link) say(ok ? "沒有偵測到陀螺儀：先用滑鼠或手指移動代替" : "沒有收到陀螺儀資料，先用手指移動代替（手機請重新整理，再按「允許」）");
+          if (!link) say(ok ? "沒有偵測到陀螺儀：先用滑鼠或手指拖曳代替" : "沒有收到陀螺儀資料，先用手指移動代替（手機請重新整理，再按「允許」）");
         }
       }, 1500);
     });
