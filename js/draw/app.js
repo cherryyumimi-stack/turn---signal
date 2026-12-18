@@ -77,7 +77,7 @@
     if (linked && !link) connect();
   });
 
-  // 帶走：卡片圖＋重播連結（keep.js）；還沒畫完任何一筆時提示一下
+  // 匯出紀錄：照片、影片、重播連結（keep.js）；還沒畫完任何一筆時提示一下
   $("keep").addEventListener("click", () => {
     if (!DS.Keep.open(gesture.strokes)) { const h = $("hint"); h.classList.remove("gone"); setTimeout(() => h.classList.add("gone"), 1800); }
   });

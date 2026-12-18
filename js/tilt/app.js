@@ -103,7 +103,7 @@
   });
   ink.use(tilt.strokes);
   if (tilt.auto) {   // ?mode=auto：不用按住，動起來就下筆
-    $("hint").innerHTML = "慢慢傾斜手機<br><span>拿穩不動，這一筆就畫完了</span>";
+    $("hint").textContent = "慢慢傾斜手機";
     document.querySelector(".intro .note").innerHTML = "請打開聲音，手機平拿在胸前。<br>按下開始時的角度，就是正中間。";
   }
   voice.onFlash((id, info) => {
@@ -134,7 +134,7 @@
 
   $("center").addEventListener("click", () => tilt.recenter());
 
-  // 帶走：卡片圖＋重播連結（keep.js）；還沒畫完任何一筆時提示一下
+  // 匯出紀錄：照片、影片、重播連結（keep.js）；還沒畫完任何一筆時提示一下
   $("keep").addEventListener("click", () => {
     if (!DS.Keep.open(tilt.strokes)) { const h = $("hint"); h.classList.remove("gone"); setTimeout(() => h.classList.add("gone"), 1800); }
   });

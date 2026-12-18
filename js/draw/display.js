@@ -381,6 +381,7 @@
   document.addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT") return;
     const k = e.key.toLowerCase();
+    if (e.key === "Escape") { stopProjection(); return; }
     if (k === "p") toggle("panel"); else if (k === "q") toggle("qr"); else if (k === "f") fullscreen();
     else if (k === "s") addSim(); else if (k === "d") removeSim(); else if (k === "a") setAuto(!auto);
   });
@@ -390,9 +391,24 @@
     idle = setTimeout(() => document.body.classList.add("idle"), 3000);
   });
 
+  // 停止投影：聲音停下、回到開始畫面（線和紀錄都留著），再按「開始投影」就繼續
+  function stopProjection() {
+    if (!bank || !$("intro").hidden) return;
+    bank.stop();
+    master.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+    setTimeout(() => { if (!$("intro").hidden) ctx.suspend(); }, 300);
+    setAuto(false);
+    $("panel").hidden = true;
+    $("intro").hidden = false;
+    document.body.classList.remove("idle");
+    if (document.fullscreenElement) document.exitFullscreen();
+  }
+  $("p-stop").addEventListener("click", stopProjection);
+
   $("go").addEventListener("click", () => {
     ensureAudio();
     if (ctx.state !== "running") ctx.resume();
+    master.gain.setTargetAtTime(+$("p-volume").value / 100, ctx.currentTime, 0.05);
     bank.start();
     $("intro").hidden = true;
     document.body.classList.add("idle");

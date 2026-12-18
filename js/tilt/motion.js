@@ -156,7 +156,7 @@ DS.Tilt = function (on) {
     // 搖晃時，線也跟著抖
     const j = shake * 0.012;
     return { x: clamp01(pen.x + (Math.random() - 0.5) * j), y: clamp01(pen.y + (Math.random() - 0.5) * j),
-             speed: Math.max(speed, shake * 0.9), curve: shake };
+             speed: Math.max(speed, shake * 0.9), curve: shake, t: performance.now() };
   }
   function end() {
     if (!drawing) return;

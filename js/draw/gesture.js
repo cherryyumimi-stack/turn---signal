@@ -38,7 +38,7 @@ DS.Gesture = function (canvas, on) {
     const p = pos(e);
     last = p; lastDir = null;
     live = { x: p.px / p.w, y: p.py / p.h, speed: 0, curve: live.curve * 0.5, touching: true };
-    strokes.push({ points: [{ x: live.x, y: live.y, speed: 0, curve: live.curve }] });
+    strokes.push({ points: [{ x: live.x, y: live.y, speed: 0, curve: live.curve, t: performance.now() }] });
     on.start(live);
     e.preventDefault();
   }
@@ -75,7 +75,7 @@ DS.Gesture = function (canvas, on) {
 
     live.x = clamp01(p.px / p.w); live.y = clamp01(p.py / p.h);
     last = p;
-    strokes[strokes.length - 1].points.push({ x: live.x, y: live.y, speed: live.speed, curve: live.curve });
+    strokes[strokes.length - 1].points.push({ x: live.x, y: live.y, speed: live.speed, curve: live.curve, t: performance.now() });   // t：匯出影片時照原本的速度重畫
     trim();
   }
 
