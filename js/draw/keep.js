@@ -235,7 +235,7 @@ DS.Keep = (function () {
         '<button class="btn" type="button" data-k="video">錄成影片</button></div>' +
         '<p class="note keep-msg" aria-live="polite"></p>' +
         '<button class="link" type="button" data-k="link">重播連結</button>' +
-        '<button class="link" type="button" data-k="close">回去繼續畫</button>';
+        '<button class="link" type="button" data-k="close">返回</button>';
       document.body.appendChild(sheet);
     }
     const img = sheet.querySelector("img"), msg = sheet.querySelector(".keep-msg");
@@ -260,7 +260,7 @@ DS.Keep = (function () {
           .then((blob) => {
             videoBlob = blob; recording = false; videoBtn.disabled = false;
             videoBtn.textContent = "存影片";
-            say("影片好了，按「存影片」存進相簿。");
+            say("按「存影片」存進相簿。");
           })
           .catch(() => { recording = false; videoBtn.disabled = false; videoBtn.textContent = "錄成影片"; say("錄影失敗了，可以再試一次，或先存照片。"); });
       }
