@@ -64,7 +64,10 @@
     bank.onTick((key, info) => {
       const s = strokes.get(key);
       if (s) { s.flash = performance.now(); s.flashLen = Math.min(0.55, bank.periodSeconds(key) * 0.6); s.sounding = info.sounding; }
-      if (s && !info.skip && DS.Relay && DS.Relay.connected()) DS.Relay.tick(key, bank.periodSeconds(key), relayRank(key));
+    });
+    // 繼電器：用規律的拍子（不受漏閃、時間偏移、舊線回應影響），單純照最新兩條線的週期喀喀響
+    bank.onBeat((key) => {
+      if (strokes.has(key) && DS.Relay && DS.Relay.connected()) DS.Relay.tick(key, bank.periodSeconds(key), relayRank(key));
     });
     strokes.forEach((s, key) => { if (!s.quiet && !s.dying) bank.set(key, s.f, { level: s.ghost ? DISPLAY.ghostLevel : 1 }); });
   }
