@@ -64,8 +64,17 @@
     bank.onTick((key, info) => {
       const s = strokes.get(key);
       if (s) { s.flash = performance.now(); s.flashLen = Math.min(0.55, bank.periodSeconds(key) * 0.6); s.sounding = info.sounding; }
+      if (s && !info.skip && DS.Relay && DS.Relay.connected()) DS.Relay.tick(key, bank.periodSeconds(key), relayRank(key));
     });
     strokes.forEach((s, key) => { if (!s.quiet && !s.dying) bank.set(key, s.f, { level: s.ghost ? DISPLAY.ghostLevel : 1 }); });
+  }
+
+  // 真實方向燈（relay.js）：這條線在「最新的線」裡排第幾（0＝最新）。
+  // 觀眾畫的線優先；場上觀眾的線不到 2 條時，舊的線補上，繼電器才不會停。
+  function relayRank(key) {
+    const live = [...strokes.entries()].filter(([, s]) => !s.dying && !s.quiet);
+    const order = (a, b) => (a[1].ghost ? 1 : 0) - (b[1].ghost ? 1 : 0) || b[1].born - a[1].born;
+    return live.sort(order).findIndex(([k]) => k === key);
   }
 
   function person(id, sim, pen) {
@@ -395,6 +404,7 @@
   function stopProjection() {
     if (!bank || !$("intro").hidden) return;
     bank.stop();
+    if (DS.Relay) DS.Relay.allOff();
     master.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
     setTimeout(() => { if (!$("intro").hidden) ctx.suspend(); }, 300);
     setAuto(false);
@@ -404,6 +414,19 @@
     if (document.fullscreenElement) document.exitFullscreen();
   }
   $("p-stop").addEventListener("click", stopProjection);
+
+  /* ---------- 真實方向燈（Arduino 繼電器） ---------- */
+  if (DS.Relay) {
+    DS.Relay.onStatus((st) => {
+      $("p-relay-status").textContent = st;
+      $("p-relay").textContent = DS.Relay.connected() ? "中斷連接" : "連接 Arduino";
+      $("p-relay-test").disabled = !DS.Relay.connected();
+    });
+    if (!DS.Relay.supported()) $("p-relay-status").textContent = "這個瀏覽器不支援，請用電腦版 Chrome 或 Edge";
+    $("p-relay").addEventListener("click", () => { DS.Relay.connected() ? DS.Relay.disconnect() : DS.Relay.connect(); });
+    $("p-relay-test").addEventListener("click", () => DS.Relay.test());
+    $("p-relay-mode").addEventListener("change", (e) => DS.Relay.setMode(e.target.value));
+  }
 
   $("go").addEventListener("click", () => {
     ensureAudio();

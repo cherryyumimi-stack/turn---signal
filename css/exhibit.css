@@ -17,6 +17,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .btn.small { min-height: 40px; padding: 0 14px; font-size: .85rem; letter-spacing: .06em; }
 .link { background: none; border: 0; padding: 8px 0; color: var(--dim); font-size: .88rem; text-align: left; }
 input[type=range] { accent-color: var(--lime); }
+select { background: var(--surface); color: var(--ink); border: 1px solid var(--hair); padding: 6px 8px; font: inherit; font-size: .85rem; }
+.btn:disabled { opacity: .35; }
 
 /* ---------- 投影頁 ---------- */
 body.display { overflow: hidden; height: 100vh; }
