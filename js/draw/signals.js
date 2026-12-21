@@ -106,6 +106,7 @@ DS.SignalBank = function (ctx, dest, wet) {
   const pings = new Set();       // 下一格額外閃一下（舊的線「回應」新的線）
   let order = 0, running = false, timer = null, t0 = 0, nextStep = 0;
   let onTick = function () {};
+  let onBeat = null;   // 規律的拍子（不含漏閃、偏移、回應），給繼電器用
 
   const noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.1), ctx.sampleRate);
   const nd = noiseBuf.getChannelData(0);
@@ -223,7 +224,9 @@ DS.SignalBank = function (ctx, dest, wet) {
           flash(t, freqOf(deg), s.tone, gain * s.level, s.pan, s.size);
         }
         const delay = Math.max(0, (t - now) * 1000);
-        setTimeout(() => { if (running) onTick(id, { sounding: sounding, skip: skip }); }, delay);
+        setTimeout(() => { if (running) onTick(id, { sounding: sounding, skip: skip, pinged: pinged }); }, delay);
+        // 繼電器：只跟著每盞燈自己的固定週期，準時在格子上，不漏閃、不偏移、不多閃
+        if (onBeat && !pinged) setTimeout(() => { if (running) onBeat(id); }, Math.max(0, (tBase - now) * 1000));
       });
     }
   }
@@ -265,6 +268,8 @@ DS.SignalBank = function (ctx, dest, wet) {
     size: () => signals.size,
     /** 每一閃時呼叫 fn(id, { sounding, skip }) */
     onTick: function (fn) { onTick = fn; },
+    /** 每盞燈照固定週期的每一拍呼叫 fn(id)（沒有偶然性） */
+    onBeat: function (fn) { onBeat = fn; },
     periodSeconds: (id) => { const s = signals.get(id); return s ? s.period * C.grid : 1; }
   };
 };
