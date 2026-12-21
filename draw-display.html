@@ -56,6 +56,20 @@
     <input type="file" id="p-file" accept=".json,application/json" hidden>
     <p class="status" id="p-msg"></p>
   </div>
+  <div class="group">
+    <p class="label">真實方向燈（Arduino 繼電器）</p>
+    <p class="status" id="p-relay-status"></p>
+    <div class="buttons">
+      <button class="btn small" id="p-relay" type="button">連接 Arduino</button>
+      <button class="btn small" id="p-relay-test" type="button" disabled>測試喀一下</button>
+    </div>
+    <label class="row"><span class="label">規則</span>
+      <select id="p-relay-mode">
+        <option value="newest">最新的 2 條線各控制一顆</option>
+        <option value="mixed">所有線混在一起</option>
+      </select>
+    </label>
+  </div>
   <div class="buttons">
     <button class="btn small" id="p-qr" type="button">QR code（Q）</button>
     <button class="btn small" id="p-full" type="button">全螢幕（F）</button>
@@ -72,6 +86,7 @@
 <script src="js/exhibit-link.js"></script>
 <script src="js/draw/signals.js"></script>
 <script src="js/draw/archive.js"></script>
+<script src="js/draw/relay.js"></script>
 <script src="js/draw/display.js"></script>
 </body>
 </html>
